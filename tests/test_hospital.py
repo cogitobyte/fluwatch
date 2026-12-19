@@ -192,6 +192,37 @@ def test_national_matches_bundle_when_online():
     assert (j["nat_pct_pos"] - j["nat_pct_pos_b"]).abs().max() < 0.05
 
 
+# ---------------------------------------------------------------- demo hospitals
+
+def test_demo_backtest_model_never_saw_source():
+    """The demos' backtest model: no training row from the demo's source region, and only seasons before the
+    backtest seasons (the leave-states-out fold that holds out the source)."""
+    from src import demo
+    from src import config as C
+    for h in FLU.horizons:
+        train, k, _ = demo.demo_backtest_training_rows(h)
+        assert demo.DEMO_SOURCE not in set(train["state"]), "LEAK: source region in the demo backtest model"
+        assert (train["season"] < C.FINAL_TEST[0]).all()
+        card = __import__("json").loads((C.MODEL_DIR / "flu" / "backtest_demo_card.json").read_text())
+        assert card["training"][f"h{h}"]["rows"] == len(train) and card["training"][f"h{h}"]["phase1_fold"] == k
+
+
+def test_demo_hospitals_end_to_end_offline():
+    """Demo General: own lines, High confidence. Demo Urgent Care: provisional lines, Reduced, with the note.
+    Pinned to their snapshots, so this holds on any day and with no internet."""
+    from src import demo
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as tmp:
+        g = demo.load_demo("general", root=Path(tmp))
+        f = H.forecast_hospital(g, allow_fetch=False)
+        assert (f.status, f.confidence, f.lines_kind) == ("forecast", "High", "own"), (f.confidence, f.notes)
+        assert H.backtest_hospital(g, allow_fetch=False).weeks_right[1][1] > 100
+        u = demo.load_demo("urgent", root=Path(tmp))
+        f = H.forecast_hospital(u, allow_fetch=False)
+        assert (f.status, f.confidence, f.lines_kind) == ("forecast", "Reduced", "provisional")
+        assert any("estimated" in n for n in f.notes)
+
+
 ALL_TESTS = [
     ("H1 each blocking rule triggers", test_each_blocking_rule),
     ("H2 patient-level file rejected", test_patient_level_file_is_rejected),
@@ -202,6 +233,8 @@ ALL_TESTS = [
     ("H7 typical line gap matches the data", test_typical_line_gap_matches_data),
     ("H8 forecast and backtest are causal", test_forecast_and_backtest_are_causal),
     ("H9 country-level data matches bundle (online)", test_national_matches_bundle_when_online),
+    ("H10 demo backtest model never saw the source region", test_demo_backtest_model_never_saw_source),
+    ("H11 demo hospitals end to end (offline, pinned)", test_demo_hospitals_end_to_end_offline),
 ]
 
 

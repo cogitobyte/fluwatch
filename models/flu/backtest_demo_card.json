@@ -1,0 +1,30 @@
+{
+  "purpose": "Backtest model for the demo hospitals only. Trained without the demo's source region and only on seasons before the backtest seasons.",
+  "model": "Gradient boosting",
+  "hyperparameters": {
+    "h1": {
+      "learning_rate": 0.05,
+      "max_depth": null
+    },
+    "h2": {
+      "learning_rate": 0.1,
+      "max_depth": 4
+    }
+  },
+  "training": {
+    "h1": {
+      "rows": 19915,
+      "locations": 43,
+      "seasons": "2013-14 to 2022-23",
+      "phase1_fold": 2,
+      "held_out_locations": 11
+    },
+    "h2": {
+      "rows": 19872,
+      "locations": 43,
+      "seasons": "2013-14 to 2022-23",
+      "phase1_fold": 2,
+      "held_out_locations": 11
+    }
+  }
+}
