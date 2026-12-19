@@ -68,7 +68,10 @@ python run.py app        # open the dashboard in your browser (no training)
 python run.py phase1     # Phase 1: location-free model + experiments A-D (10-20 min; --quick skips C and D)
 ```
 
-**🔄 Weekly update:** download fresh files from the [CDC FluView portal](https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html) (ILINet + ICL/NREVSS, state level, all seasons), put them in `data/raw/`, and run `python run.py predict`. Retrain once per season with `python run.py`.
+**🔄 Weekly update:** replace the two CDC files in `data/raw/` with fresh downloads, then run
+`python run.py refresh-national` (hospital forecasts) and `python run.py predict` (legacy state pages).
+Exact steps: [Refreshing the country-level data](#-refreshing-the-country-level-data). Retrain once per season
+with `python run.py phase1` (location-free model) and `python run.py` (legacy state model).
 
 ---
 
@@ -304,10 +307,48 @@ python run.py app                                   # the app opens on "Hospital
 python run.py hospital --file my_weeks.csv --name "City General Hospital"
 python run.py hospital --demo general               # or: --demo urgent
 python run.py demo-data                             # rebuild the demo hospitals and their backtest model
+python run.py refresh-national                      # after adding newer CDC files to data/raw/ (see below)
 ```
 
 Workspaces are saved in `data/hospitals/<name>/` (not committed to git): `profile.json`, `weekly.csv`,
 `uploads/` (original files with a timestamp) and `checks.json`.
+
+### 🔄 Refreshing the country-level data
+
+The hospital forecast needs the **country-level flu signal** for each week. It is built from CDC files in
+`data/raw/`, which currently reach **the week ending 31 Oct 2026**. When a hospital's latest week is 2 or more
+weeks newer than that, the app shows *"Country-level data ends 31 Oct 2026. Add newer CDC files to refresh."*
+and lowers confidence by one step. There is no automatic download: the public API's legacy endpoints stopped
+serving weeks after 22 Sept 2026 (see `reports/phase2_notes.md`). To refresh:
+
+1. Open the **CDC FluView Interactive** portal: <https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html>
+   and choose **Download Data**.
+2. Select both data sources, **ILINet** and **WHO/NREVSS** (clinical labs), with region type **State**, and
+   **all seasons**. Download and unzip.
+3. Copy these two files into `data/raw/`, **replacing** the old ones and keeping exactly these names:
+
+   | File | What it is |
+   |---|---|
+   | `ILINet.csv` | weekly %ILI and visit counts per state (gives `nat_ili`) |
+   | `ICL_NREVSS_Clinical_Labs.csv` | weekly clinical-lab tests and % positive per state (gives `nat_pct_pos` and the quiet weeks) |
+
+   Keep `ICL_NREVSS_Combined_prior_to_2015_16.csv` as it is: it covers seasons before 2015-16 and doesn't change.
+   If a downloaded file has a different prefix (older downloads used `WHO_NREVSS_...`), rename it to the name above.
+   The files must keep CDC's layout: one title line, then the header line.
+4. Run:
+
+   ```bash
+   python run.py refresh-national
+   ```
+
+   It rebuilds `data/processed/national.csv` and prints the newest week and the date it ends, e.g.
+   `Country-level data rebuilt from data/raw/: 845 weeks, newest week 202649, ends 2026-12-12.`
+   (The table also rebuilds automatically the next time a forecast runs, if the CDC files are newer.)
+5. Optional:
+   - `python run.py demo-data` rebuilds the demo hospitals on the new data. Otherwise they stay pinned to their
+     snapshot, which is what you want for a presentation.
+   - `python run.py predict` refreshes the legacy state pages.
+   - Once per season, retrain the model with `python run.py phase1`.
 
 ### 🌏 Data origin and India path
 
@@ -318,8 +359,9 @@ Workspaces are saved in `data/hospitals/<name>/` (not committed to git): `profil
 - The only outside input is the **country-level flu signal** (average %ILI, lab positivity, quiet weeks), which
   currently comes from the same US data. For India, it could come from **WHO FluNet** (India, weekly lab data)
   and ILI-type syndromic reporting (**IDSP**). Swapping it means changing `src/national.py` only.
-- The public US source's legacy endpoints stopped serving weeks after 22 Sept 2026; newer country-level weeks
-  come from adding fresh CDC files to `data/raw/` (see `reports/phase2_notes.md`).
+- The public US source's legacy endpoints stopped serving weeks after 22 Sept 2026, so newer country-level
+  weeks come from adding fresh CDC files to `data/raw/` (see
+  [Refreshing the country-level data](#-refreshing-the-country-level-data)).
 
 ---
 

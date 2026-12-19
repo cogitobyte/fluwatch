@@ -275,8 +275,8 @@ def forecast_from_series(name, series, nat, models, demo=False, report=None):
     behind = N.weeks_behind(int(last["yw"]), nat)
     if behind >= 2:                                          # 1 week behind = CDC's normal publication delay
         confidence = LADDER[min(LADDER.index(confidence) + 1, len(LADDER) - 1)]
-        notes.append(f"Country-level flu data is {behind} weeks old, so confidence is lowered by one step.")
-        reason += f" Lowered one step: the country-level flu data is {behind} weeks old."
+        notes.append(N.stale_message(nat))
+        reason += f" Lowered one step: the country-level data is {behind} weeks behind your latest week."
     if L.kind == "provisional":
         notes.append(L.reason)
 

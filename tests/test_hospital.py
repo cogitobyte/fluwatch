@@ -223,6 +223,20 @@ def test_demo_hospitals_end_to_end_offline():
         assert any("estimated" in n for n in f.notes)
 
 
+def test_stale_country_level_warning():
+    """A hospital whose latest week is 2+ weeks after the country-level data gets exactly the agreed message and
+    one step lower confidence (own lines: High -> Reduced)."""
+    nat = N.get_national(allow_fetch=False)
+    up = _clean_upload()
+    up["week_start"] = (pd.to_datetime(up["week_start"]) + pd.Timedelta(weeks=4)).dt.date.astype(str)
+    _, s, rep = check_upload(up.to_csv(index=False).encode(), "u.csv", today="2026-12-20")
+    assert rep.ok and N.weeks_behind(int(s["yw"].iloc[-1]), nat) == 4
+    f = H.forecast_from_series("A", s, nat, H.load_models())
+    end = N.data_end_date(nat).strftime("%d %b %Y").lstrip("0")
+    assert f.confidence == "Reduced" and f.lines_kind == "own"
+    assert f"Country-level data ends {end}. Add newer CDC files to refresh." in f.notes, f.notes
+
+
 # ---------------------------------------------------------------- presentation rule: no place names
 
 def _place_names():
@@ -300,6 +314,7 @@ ALL_TESTS = [
     ("H10 demo backtest model never saw the source region", test_demo_backtest_model_never_saw_source),
     ("H11 demo hospitals end to end (offline, pinned)", test_demo_hospitals_end_to_end_offline),
     ("H12 no place names in the hospital flow", test_no_place_names_in_hospital_flow),
+    ("H13 stale country-level data: agreed message, one step lower", test_stale_country_level_warning),
 ]
 
 

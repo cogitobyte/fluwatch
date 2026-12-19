@@ -175,8 +175,7 @@ def update_cache(upto_yw, force=False):
     try:
         loc, lab = fetch_weeks(first, upto_yw)
     except RetiredEndpoint:
-        return ("Could not fetch newer country-level data: the public source no longer serves these weeks "
-                "through this connection. Add newer CDC files to data/raw/ to update it.")
+        return stale_message(None)
     except Exception as e:                                       # offline, rate-limited, API change...
         return f"Could not fetch newer country-level data ({type(e).__name__}); working offline."
     finally:
@@ -250,6 +249,33 @@ def align(nat, yws):
         out.loc[out["nat_carried"], c] = last[c]
     out["nonflu"] = out["nonflu"].eq(True)                      # weeks without country-level data: not quiet
     return out
+
+
+def data_end_date(nat):
+    """The last day covered by the country-level data: the Saturday ending its newest week."""
+    from .epiweek import week_start
+    return week_start(nat.latest_yw // 100, nat.latest_yw % 100) + pd.Timedelta(days=6)
+
+
+def stale_message(nat):
+    """The one message users see when the country-level data is behind (app, command line)."""
+    if nat is None:
+        nat = get_national(allow_fetch=False)
+    return f"Country-level data ends {data_end_date(nat).strftime('%d %b %Y').lstrip('0')}. Add newer CDC files to refresh."
+
+
+def refresh():
+    """`python run.py refresh-national`: rebuild the bundled country-level table from the CDC files in data/raw/
+    and say how far it now reaches. (It also rebuilds automatically when those files are newer.)"""
+    before = pd.read_csv(C.NATIONAL_FILE) if C.NATIONAL_FILE.exists() else None
+    table = build_bundled()
+    nat = get_national(allow_fetch=False)
+    old = "" if before is None else f" (was {int((before['year'] * 100 + before['week']).max())})"
+    print(f"Country-level data rebuilt from data/raw/: {len(table)} weeks, newest week {nat.latest_yw}{old}, "
+          f"ends {data_end_date(nat).isoformat()}.")
+    print("Real hospital forecasts use it from now on. Demo hospitals stay pinned to their snapshots; "
+          "run `python run.py demo-data` to rebuild them too.")
+    return nat
 
 
 def weeks_behind(latest_hospital_yw, nat):

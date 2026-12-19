@@ -46,11 +46,12 @@ is pinned to the country-level snapshot it was built with, which ends in the wee
   (`delphi.cmu.edu`) could not be reached from this machine (connection timeout), and its documentation lists
   no week-range filter, so **no V5 client was written**. Consequences:
   - country-level data currently ends at the bundled 2026 week 43
-  - a real upload with more recent weeks is told "Country-level flu data is N weeks old" and gets one step
-    lower confidence
+  - a real upload with more recent weeks is told "Country-level data ends 31 Oct 2026. Add newer CDC files to
+    refresh." and gets one step lower confidence
   - the demos are unaffected (pinned snapshots)
-  - to update the country-level data, add fresh CDC FluView files to `data/raw/`; the bundled table rebuilds
-    itself
+  - **decision (2026-12-20): keep the manual refresh.** Add fresh CDC FluView files to `data/raw/` and run
+    `python run.py refresh-national`. The exact steps are in the README section "Refreshing the country-level
+    data". The two alternatives are listed under *Future work* below.
 - **Partial first seasons.** `compute_lines` counts any season with data as a season. If a hospital's first
   season is partial (for example, it starts in March), that season's maximum still counts as a "peak" for the
   full rule. That could lower the High line. A minimum-weeks-per-season rule would fix this; it isn't added
@@ -78,6 +79,20 @@ is pinned to the country-level snapshot it was built with, which ends in the wee
 4. **Streamlit's test harness opens pages in a way that skips the navigation result.** The legacy pages crashed
    in the headless test (but would not in a browser) until their session setup ran on every page. It does now,
    and nothing extra is shown on screen.
+
+## Future work
+
+- **V5 client for the public US source.** Replace the legacy fetch in `src/national.py` with Delphi's V5 API
+  (sources `fluview_ilinet` and `fluview_resp_lab_clinical`, host `delphi.cmu.edu`, anonymous access
+  rate-limited). It must keep our definitions by fetching per-location rows: averaged %ILI, and lab positivity
+  summed over locations. The V5 host was unreachable from the development machine, and its documentation shows
+  no week-range filter, so this needs testing from a network that can reach it. Only `src/national.py` and the
+  URLs in `config.py` would change.
+- **Indian country-level signal.** For a deployment in India, replace the US country-level signal with Indian
+  data: **WHO FluNet** (India, weekly lab results: tests and influenza positives, for the positivity and quiet
+  weeks) and ILI-type syndromic reporting from **IDSP** (for the country-level ILI level). This changes what
+  the model's 4 country-level features mean, so the model needs re-validation, and probably retraining, with
+  the new signal before its forecasts can be trusted.
 
 ## Decisions taken in this phase (agreed beforehand)
 
