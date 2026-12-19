@@ -223,6 +223,70 @@ def test_demo_hospitals_end_to_end_offline():
         assert any("estimated" in n for n in f.notes)
 
 
+# ---------------------------------------------------------------- presentation rule: no place names
+
+def _place_names():
+    """Every ILINet location name (US states, territories, cities) - none may appear in the hospital flow."""
+    return sorted(set(N.LOCATION_CODES) | {"Commonwealth of the Northern Mariana Islands", "Northern Mariana"})
+
+
+def _find_places(texts):
+    import re
+    hits = set()
+    for t in texts:
+        for name in _place_names():
+            if re.search(rf"\b{re.escape(name)}\b", str(t)):
+                hits.add((name, str(t)[:80]))
+    return hits
+
+
+def test_no_place_names_in_hospital_flow():
+    """No state or region name in any hospital output, message, demo display name, or hospital UI string
+    (checked on the page source AND on the rendered app for both demos, chart data included)."""
+    import ast
+    from pathlib import Path
+    from src import config as C
+    from src import demo
+    texts = [d["name"] for d in demo.DEMOS.values()] + [demo.DEMO_UI_NOTE]
+
+    # every check message: run the crafted bad files from the tests above and a clean one
+    good = _clean_upload().tail(30).reset_index(drop=True)
+    variants = [good, good.tail(4), pd.concat([good, good.iloc[[5]]]), good.assign(patient_name="x"),
+                good.assign(site_id=["A", "B"] * 15), good.drop(index=[10, 11, 20, 21, 22]),
+                good.assign(week_start=["bad"] * 30), good.assign(flu_like_visits=-1)]
+    for v in variants:
+        texts += [i.message for i in _check(v)[2].blocking + _check(v)[2].warnings]
+
+    # engine outputs for both demos (forecast, notes, backtest, stored workspace files)
+    with tempfile.TemporaryDirectory() as tmp:
+        for key in demo.DEMOS:
+            ws = demo.load_demo(key, root=Path(tmp))
+            f = H.forecast_hospital(ws, allow_fetch=False)
+            b = H.backtest_hospital(ws, allow_fetch=False)
+            texts += f.text_fields() + [b.headline, b.model_note, b.timeline.to_csv()]
+            texts += [(ws.path / n).read_text() for n in ("profile.json", "checks.json")]
+
+    # string constants in the hospital-flow UI source
+    for page in ["app/pages/hospital.py", "app/pages/how_it_works.py"]:
+        tree = ast.parse((C.ROOT / page).read_text(encoding="utf-8"))
+        texts += [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+
+    # the rendered app (default page) for both demos, including the plotly chart specs
+    from streamlit.testing.v1 import AppTest
+    for name in [d["name"] for d in demo.DEMOS.values()]:
+        at = AppTest.from_file(str(C.ROOT / "app" / "dashboard.py"), default_timeout=180)
+        at.run()
+        at.selectbox[0].select(name).run()
+        [b for b in at.button if b.label == "Load demo hospital"][0].click().run()
+        assert not at.exception, [e.value for e in at.exception]
+        for kind in ("markdown", "caption", "info", "warning", "error", "success", "html", "plotly_chart"):
+            texts += [str(el.proto) for el in at.get(kind)]
+        texts += [str(s.proto) for s in at.selectbox] + [str(b.proto) for b in at.button]
+        # the sidebar: the legacy group is listed by name only (its page titles carry no place names)
+    hits = _find_places(texts)
+    assert not hits, f"place names found in the hospital flow: {sorted(hits)[:5]}"
+
+
 ALL_TESTS = [
     ("H1 each blocking rule triggers", test_each_blocking_rule),
     ("H2 patient-level file rejected", test_patient_level_file_is_rejected),
@@ -235,6 +299,7 @@ ALL_TESTS = [
     ("H9 country-level data matches bundle (online)", test_national_matches_bundle_when_online),
     ("H10 demo backtest model never saw the source region", test_demo_backtest_model_never_saw_source),
     ("H11 demo hospitals end to end (offline, pinned)", test_demo_hospitals_end_to_end_offline),
+    ("H12 no place names in the hospital flow", test_no_place_names_in_hospital_flow),
 ]
 
 

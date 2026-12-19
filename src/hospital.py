@@ -136,7 +136,7 @@ def lines_for_season(series, s):
     past = series[(series["season"] < s) & series["signal"].notna()]["season"].nunique()
     if pd.notna(epi):
         return Lines("provisional", epi, high, "Reduced",
-                     f"You have {past} season(s) of data, so these lines are estimated. "
+                     f"You have {past} season{'s' if past != 1 else ''} of data, so these lines are estimated. "
                      f"They'll firm up after {P.epi_seasons} seasons.")
     return Lines(None, reason=f"Not enough past data to set your lines yet ({why}).")
 
@@ -388,3 +388,43 @@ def backtest_hospital(workspace, allow_fetch=True):
     nat = workspace.national(int(series["yw"].iloc[-1]), allow_fetch)
     models = load_models("backtest_demo" if workspace.is_demo else "deployed")
     return backtest_from_series(series, nat, models, workspace.is_demo)
+
+
+# ---------------------------------------------------------------- command line
+
+def cli(argv):
+    """python run.py hospital --file <csv|xlsx> [--name "..."]      check, forecast and backtest an upload
+       python run.py hospital --demo general|urgent                  the same for a demo hospital"""
+    def arg(flag):
+        return argv[argv.index(flag) + 1] if flag in argv and argv.index(flag) + 1 < len(argv) else None
+
+    if arg("--demo"):
+        from .demo import DEMO_UI_NOTE, load_demo
+        ws = load_demo(arg("--demo"))
+        print(DEMO_UI_NOTE)
+    elif arg("--file"):
+        path = Path(arg("--file"))
+        ws = Workspace.create(arg("--name") or path.stem.replace("_", " ").title())
+        ws.upload(path, path.name)
+    else:
+        print(cli.__doc__)
+        return
+    print(f"\n=== {ws.name} === (workspace: {ws.path.relative_to(C.ROOT)})")
+    print("\nData check:")
+    print("\n".join("  " + line for line in ws.checks().lines()))
+    f = forecast_hospital(ws)
+    print(f"\nConfidence: {f.confidence}. {f.confidence_reason}")
+    if f.status == "forecast":
+        print(f"Latest week {f.latest_week}: flu-like share {f.latest_signal:.2f}%, now {f.band_now} "
+              f"(lines: {f.lines_kind}; epidemic {f.epi:.2f}%, High {f.high:.2f}%)")
+        for hz in f.horizons:
+            when = "Next week" if hz.h == 1 else "In 2 weeks"
+            probs = ", ".join(f"{k} {100 * v:.0f}%" for k, v in hz.probabilities.items())
+            print(f"  {when} ({hz.week_start}): {hz.band} ({100 * hz.chance:.0f}%). Expected flu-like visits "
+                  f"{hz.visits_low}-{hz.visits_high}, probability-weighted about {hz.visits_mid}.  [{probs}]")
+        print(f"Why: {f.why}")
+        for n in f.notes:
+            print(f"Note: {n}")
+        bt = backtest_hospital(ws)
+        if bt is not None:
+            print(f"\nBacktest: {bt.headline}\n  ({bt.model_note})")

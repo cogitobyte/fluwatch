@@ -92,12 +92,20 @@ flu-surveillance-sandbox/
 │   ├── predict.py          #   5. latest alerts with probability of High + a "why" sentence
 │   ├── features_relative.py#   Phase 1: location-free features (signal vs own lines)
 │   ├── simulate.py         #   Phase 1: thin_to_hospital (simulated hospital from state counts)
-│   └── phase1.py           #   Phase 1: experiments A-D, report, final location-free model
+│   ├── phase1.py           #   Phase 1: experiments A-D (+ D2), report, final location-free model
+│   ├── epiweek.py          #   Phase 2: Sunday-Saturday epiweeks and seasons
+│   ├── national.py         #   Phase 2: country-level flu signal (bundled -> cache -> fetch)
+│   ├── hospital_checks.py  #   Phase 2: upload checks (DataCheckReport)
+│   ├── hospital.py         #   Phase 2: workspaces, own/provisional lines, forecast, backtest, CLI
+│   └── demo.py             #   Phase 2: demo hospitals + their backtest model
 ├── models/
-│   ├── flu/                # location-free model (Phase 1): model_h1/h2.joblib + model_card.json
+│   ├── flu/                # location-free model (Phase 1): model_h1/h2.joblib + model_card.json,
+│   │                       #   backtest_demo_h1/h2.joblib (demo backtest model, never saw the demo source)
 │   └── model_h1.joblib ... # LEGACY state model (still used by the dashboard until Phase 2)
-├── reports/phase1_results.md   # Phase 1 tables A-D + plain-English summary (auto-generated)
+├── reports/phase1_results.md   # Phase 1 tables A-D + D2 + plain-English summary (auto-generated)
+├── reports/phase2_notes.md     # Phase 2: what the demos say, known limits, surprises
 ├── tests/test_leakage.py   # leakage tests A-D
+├── tests/test_hospital.py  # hospital engine tests H1-H12
 ├── notebooks/
 │   └── epidemic_research.ipynb   # research notebook: the evidence behind every design choice
 ├── app/                    # FluWatch Streamlit dashboard
@@ -246,9 +254,79 @@ Raw results: `data/processed/phase1/`.
 
 ---
 
+## 🏥 Hospital forecast (Phase 2)
+
+A hospital planner enters a **hospital name** (no state or region) and uploads weekly totals. FluWatch checks
+the data, builds the hospital's **own** epidemic and High lines, forecasts the next **1–2 weeks** with the
+location-free model, and shows how it **would have done** on the hospital's past seasons.
+Bands are shown as **Normal / Elevated / High**.
+
+**Upload format** (CSV or Excel; template: `data/templates/hospital_weekly_template.csv`)
+
+| Column | Meaning |
+|---|---|
+| `week_start` | a date in the week (YYYY-MM-DD; DD/MM/YYYY also accepted), mapped to the Sunday–Saturday epiweek |
+| `flu_like_visits` | whole number ≥ 0 |
+| `total_visits` | whole number > 0 |
+
+**Weekly totals only.** Files that look like patient-level data (several rows per week, or columns such as
+name, patient, DOB, MRN, phone, address, age, sex/gender) are rejected. A constant `hospital_id`, `site_id`
+or `facility_id` column is allowed and ignored.
+
+**Data checks** (`src/hospital_checks.py`): blocking problems (unreadable dates, duplicate weeks, flu-like >
+total, negative numbers, zero totals, patient-level data, fewer than 5 consecutive recent weeks) stop the
+forecast; warnings (gaps, one-week spikes, possible incomplete reporting, stale or future weeks) don't.
+Gaps of up to 2 weeks are filled by straight-line interpolation and marked as estimated.
+
+**Confidence levels**
+
+| Situation | Lines | Confidence |
+|---|---|---|
+| 3+ usable past seasons (full rule) | the hospital's own | **High** |
+| 1–2 seasons, at least 12 quiet weeks | **provisional**: epidemic line from all its quiet weeks, High line = epidemic × 2.024 (the typical High/epidemic ratio) | **Reduced** |
+| Either of the above, but the country-level data is 2+ weeks older than the hospital's latest week | same | one step lower (**Reduced** or **Low**) |
+| Less history | none: trend chart only, and how long until lines are possible | **Not enough history yet** |
+| Blocking data problems | none | **Not enough data** |
+
+Provisional lines were tested before use (test **D2** in `reports/phase1_results.md`): on simulated hospitals
+they beat the old state-line fallback on average (+0.042 macro-F1 with 1 season), because they don't break when
+a hospital's level differs from its region's. At a matching level they are slightly worse, and full own lines
+beat both.
+
+**Demo hospitals** (`data/demo/`): *Demo data, built from real public surveillance data, scaled to hospital
+size. Not a real hospital.* **Demo General Hospital** (~1,000 visits/week, 4+ seasons → own lines, High
+confidence) and **Demo Urgent Care** (~600 visits/week, ER-heavy, 1 season → provisional lines, Reduced).
+Each is pinned to the country-level snapshot it was built with, so it behaves the same on any day and
+offline. Their backtest uses a model that never saw their source data.
+
+```bash
+python run.py app                                   # the app opens on "Hospital forecast"
+python run.py hospital --file my_weeks.csv --name "City General Hospital"
+python run.py hospital --demo general               # or: --demo urgent
+python run.py demo-data                             # rebuild the demo hospitals and their backtest model
+```
+
+Workspaces are saved in `data/hospitals/<name>/` (not committed to git): `profile.json`, `weekly.csv`,
+`uploads/` (original files with a timestamp) and `checks.json`.
+
+### 🌏 Data origin and India path
+
+- The model is **trained and tested on CDC ILINet (US)**, the largest open weekly influenza-like-illness
+  dataset (state level, 2010–2026). This is stated on the app's *How it works* page.
+- The **hospital engine is region-free**: a hospital is judged only against its own history, and no region is
+  asked for or used.
+- The only outside input is the **country-level flu signal** (average %ILI, lab positivity, quiet weeks), which
+  currently comes from the same US data. For India, it could come from **WHO FluNet** (India, weekly lab data)
+  and ILI-type syndromic reporting (**IDSP**). Swapping it means changing `src/national.py` only.
+- The public US source's legacy endpoints stopped serving weeks after 22 Sept 2026; newer country-level weeks
+  come from adding fresh CDC files to `data/raw/` (see `reports/phase2_notes.md`).
+
+---
+
 ## 🖥️ Dashboard: FluWatch
 
-**FluWatch** is a flu outlook and alert desk for hospital planning teams.
+**FluWatch** opens on the **Hospital forecast** page (above). The original state-based pages below are kept
+in a **"Legacy (US states)"** navigation group.
 
 ```bash
 python run.py app        # opens at http://localhost:8501

@@ -10,6 +10,8 @@
   python run.py phase1 --report  -> only rebuild reports/phase1_results.md from the saved results (seconds)
   python run.py phase1 --d2      -> test D2: provisional lines for hospitals with 1-2 seasons (about 10 min)
   python run.py demo-data        -> rebuild the two demo hospitals + their backtest model
+  python run.py hospital --file <csv|xlsx> [--name "..."]   -> check + forecast + backtest a hospital upload
+  python run.py hospital --demo general|urgent              -> the same for a demo hospital
 """
 import asyncio
 import os
@@ -47,7 +49,10 @@ if __name__ == "__main__":
         sys.exit()
 
     from src import predict, train
-    if "demo-data" in args:
+    if "hospital" in args:
+        from src import hospital
+        hospital.cli(args)
+    elif "demo-data" in args:
         from src import demo
         demo.main()
     elif "phase1" in args and "--report" in args:

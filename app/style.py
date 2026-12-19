@@ -174,13 +174,15 @@ def strip(tiles):
     return "<div class='fw-strip'>" + arrow.join(tiles) + "</div>"
 
 
-def chance_bar(p_low, p_med, p_high):
-    """One thin stacked bar Low | Medium | High, labelled under each end."""
+def chance_bar(p_low, p_med, p_high, names=None):
+    """One thin stacked bar Low | Medium | High, labelled under each end.
+    names: optional display names, e.g. {"Low": "Normal", "Medium": "Elevated", "High": "High"}."""
     parts, labels = [], []
+    names = names or {}
     for band, p in (("Low", p_low), ("Medium", p_med), ("High", p_high)):
         w = 0 if p is None else max(0.0, float(p)) * 100
         parts.append(f"<div style='width:{w:.1f}%;background:{BAND[band]['fill']}'></div>")
-        labels.append(f"<span>{band} {'n/a' if p is None else f'{100 * p:.0f}%'}</span>")
+        labels.append(f"<span>{names.get(band, band)} {'n/a' if p is None else f'{100 * p:.0f}%'}</span>")
     return f"<div class='fw-bar'>{''.join(parts)}</div><div class='fw-bar-labels'>{''.join(labels)}</div>"
 
 
