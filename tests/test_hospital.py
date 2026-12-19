@@ -280,25 +280,67 @@ def test_no_place_names_in_hospital_flow():
             texts += f.text_fields() + [b.headline, b.model_note, b.timeline.to_csv()]
             texts += [(ws.path / n).read_text() for n in ("profile.json", "checks.json")]
 
-    # string constants in the hospital-flow UI source
-    for page in ["app/pages/hospital.py", "app/pages/how_it_works.py"]:
-        tree = ast.parse((C.ROOT / page).read_text(encoding="utf-8"))
+    # string constants in the hospital-flow UI source (UI v4 pages + building blocks) and the short prep items
+    for src in ["app/pages/forecast.py", "app/pages/your_data.py", "app/pages/how_it_works.py",
+                "app/components.py", "app/theme.py", "app/workspace_state.py"]:
+        tree = ast.parse((C.ROOT / src).read_text(encoding="utf-8"))
         texts += [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    import sys
+    sys.path.insert(0, str(C.ROOT / "app"))
+    import guidance as G
+    texts += [t for items in G.PREP_SHORT.values() for t in items] + [v["title"] for v in G.HEALTH_TEAM.values()]
 
-    # the rendered app (default page) for both demos, including the plotly chart specs
+    # the rendered hospital flow: start screen, then each demo's Forecast (+ Full history dialog), Your data,
+    # How it works - every HTML block, chart spec, button, checkbox and link label
     from streamlit.testing.v1 import AppTest
+
+    def collect(at):
+        assert not at.exception, [e.value for e in at.exception]
+        out = []
+        for kind in ("markdown", "caption", "info", "warning", "error", "success", "html", "plotly_chart"):
+            out += [str(el.proto) for el in at.get(kind)]
+        return out + [str(b.proto) for b in at.button] + [str(c.proto) for c in at.checkbox]
+
+    at = AppTest.from_file(str(C.ROOT / "app" / "dashboard.py"), default_timeout=180)
+    at.run()
+    texts += collect(at)
     for name in [d["name"] for d in demo.DEMOS.values()]:
         at = AppTest.from_file(str(C.ROOT / "app" / "dashboard.py"), default_timeout=180)
         at.run()
-        at.selectbox[0].select(name).run()
-        [b for b in at.button if b.label == "Load demo hospital"][0].click().run()
-        assert not at.exception, [e.value for e in at.exception]
-        for kind in ("markdown", "caption", "info", "warning", "error", "success", "html", "plotly_chart"):
-            texts += [str(el.proto) for el in at.get(kind)]
-        texts += [str(s.proto) for s in at.selectbox] + [str(b.proto) for b in at.button]
-        # the sidebar: the legacy group is listed by name only (its page titles carry no place names)
+        at.switch_page("pages/your_data.py").run()
+        [b for b in at.button if b.label == name][0].click().run()
+        at.switch_page("pages/forecast.py").run()
+        texts += collect(at)
+        [b for b in at.button if b.label.startswith("Full history")][0].click().run()
+        texts += collect(at)
+        for page in ("pages/your_data.py", "pages/how_it_works.py"):
+            at.switch_page(page).run()
+            texts += collect(at)
     hits = _find_places(texts)
     assert not hits, f"place names found in the hospital flow: {sorted(hits)[:5]}"
+
+
+def test_hero_line_agrees_with_outlook():
+    """UI rule: the hero line talks about the NEXT weeks and agrees with the in-2-weeks arrow (both come from the
+    same outlook), so it can never contradict the 'this week' chip (e.g. 'Dipped a little this week')."""
+    import sys
+    from types import SimpleNamespace as NS
+    from src import config as C
+    sys.path.insert(0, str(C.ROOT / "app"))
+    import components as K
+
+    def fc(p1, p2):
+        hz = [NS(probabilities=dict(zip(("Normal", "Elevated", "High"), p))) for p in (p1, p2)]
+        return NS(horizons=hz)
+    cases = {"up": fc((0.02, 0.89, 0.09), (0.01, 0.56, 0.43)), "down": fc((0.0, 0.5, 0.5), (0.3, 0.7, 0.0)),
+             "flat": fc((0.1, 0.8, 0.1), (0.1, 0.8, 0.1))}
+    for want, f in cases.items():
+        got = K.outlook(f)
+        assert got == want, (want, got)
+        line = K.hero_line("Elevated", got)
+        assert "this week" not in line and K.ARROW[got] in "↗↘→"
+        assert ("climb" in line) == (got == "up") and ("ease" in line) == (got == "down"), line
+    assert K.hero_line("Elevated", "up") == "Flu is set to climb at your hospital. Time to get ready."
 
 
 ALL_TESTS = [
@@ -315,6 +357,7 @@ ALL_TESTS = [
     ("H11 demo hospitals end to end (offline, pinned)", test_demo_hospitals_end_to_end_offline),
     ("H12 no place names in the hospital flow", test_no_place_names_in_hospital_flow),
     ("H13 stale country-level data: agreed message, one step lower", test_stale_country_level_warning),
+    ("H14 hero line agrees with the 2-week outlook", test_hero_line_agrees_with_outlook),
 ]
 
 

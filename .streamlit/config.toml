@@ -1,18 +1,19 @@
 [theme]
+# UI v4 "pastel bento" (UI_SPEC_V4.md). Fonts are set in app/theme.py (bundled Unbounded + Outfit).
 base = "light"
-primaryColor = "#12355B"            # deep public-health navy: controls and links (NOT a band colour)
-backgroundColor = "#F6F8FA"         # light grey page; cards are white
+primaryColor = "#5B3FD6"            # purple accent: links, checkboxes, focus
+backgroundColor = "#FBF6EE"         # cream page
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#0F1B2D"
-font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-headingFont = "Space Grotesk:https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
-borderColor = "#E3E7ED"
-baseRadius = "8px"
-showSidebarBorder = true
+textColor = "#1B1530"               # ink
+borderColor = "#EEE6DA"
+baseRadius = "20px"
 
 [client]
 toolbarMode = "minimal"             # no Deploy button or developer menu
 showErrorDetails = "none"           # never show a raw traceback to users
+
+[server]
+enableStaticServing = true          # serves app/static/ (bundled fonts) at /app/static/
 
 [browser]
 gatherUsageStats = false

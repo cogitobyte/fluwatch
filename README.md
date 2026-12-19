@@ -303,7 +303,7 @@ Each is pinned to the country-level snapshot it was built with, so it behaves th
 offline. Their backtest uses a model that never saw their source data.
 
 ```bash
-python run.py app                                   # the app opens on "Hospital forecast"
+python run.py app                                   # the app opens on "Forecast"
 python run.py hospital --file my_weeks.csv --name "City General Hospital"
 python run.py hospital --demo general               # or: --demo urgent
 python run.py demo-data                             # rebuild the demo hospitals and their backtest model
@@ -367,8 +367,27 @@ serving weeks after 22 Sept 2026 (see `reports/phase2_notes.md`). To refresh:
 
 ## 🖥️ Dashboard: FluWatch
 
-**FluWatch** opens on the **Hospital forecast** page (above). The original state-based pages below are kept
-in a **"Legacy (US states)"** navigation group.
+**FluWatch** opens on the hospital **Forecast** page (UI v4, below). The original state-based pages described
+here are kept as **legacy views**, reachable only from the small "Legacy views" link at the bottom of
+*How it works*.
+
+### UI v4: the hospital app ("pastel bento", `UI_SPEC_V4.md`)
+
+Three pages with a pill navigation and no sidebar:
+- **Forecast** (home): a bento screen. The hero shows next week's band in its colour, and the other cards show
+  the chance of High in 2 weeks, the expected flu-like visits, the last 12 weeks plus the forecast, why, the
+  report card (backtest), the confidence and the prep checklist.
+- **Your data**: workspace, add one week / upload file, the data check and the full history.
+- **How it works**: what the lines are, what is predicted, how it was tested, where the data comes from, and
+  the limits.
+
+Without a hospital open, the Forecast page offers **Load Demo General Hospital** in one click. Screenshots at
+1440px and 390px are in `docs/screens/`.
+
+Code: `app/theme.py` (colours, fonts, CSS), `app/components.py` (cards, hero, ring, sparkline, charts),
+`app/workspace_state.py` (open hospital + cached engine results), `app/pages/forecast.py`, `your_data.py`,
+`how_it_works.py`. Fonts (Unbounded, Outfit; OFL) are bundled in `app/static/fonts/` so the app looks the same
+offline. The engine (`src/`) is unchanged by the UI.
 
 ```bash
 python run.py app        # opens at http://localhost:8501

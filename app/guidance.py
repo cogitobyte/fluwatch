@@ -71,7 +71,8 @@ def chance_in_words(p):
     """0.31 -> 'about 1 in 3'. Picks the closest simple fraction so the number is easy to grasp."""
     if _missing(p):
         return "an unknown"
-    fractions = [(1, 10), (1, 5), (1, 4), (1, 3), (2, 5), (1, 2), (3, 5), (2, 3), (3, 4), (4, 5), (9, 10)]
+    fractions = [(1, 10), (1, 5), (1, 4), (3, 10), (1, 3), (2, 5), (1, 2), (3, 5), (2, 3), (7, 10), (3, 4),
+                 (4, 5), (9, 10)]                                    # 29% -> "about 3 in 10", 42% -> "about 2 in 5"
     a, b = min(fractions, key=lambda f: abs(f[0] / f[1] - p))
     return f"about {a} in {b}"
 
@@ -115,6 +116,32 @@ HEALTH_TEAM = {
             "Check this outlook weekly to see when activity eases.",
         ],
     },
+}
+
+# Short versions for the hospital Forecast page's "Your prep this week" card (UI v4: one short line each,
+# same meaning as the long actions above, still no quantities).
+PREP_SHORT = {
+    LOW: [
+        "Keep checking flu levels weekly",
+        "Plan your vaccination dates",
+        "Review last season's notes",
+    ],
+    MEDIUM: [
+        "Review staff rosters for the next 2 weeks",
+        "Check flu test kits and antivirals",
+        "Draft a staff alert",
+    ],
+    WATCH: [
+        "Review staff rosters for the next 2 weeks",
+        "Check flu test kits and antivirals",
+        "Draft a staff alert, don't send yet",
+    ],
+    HIGH: [
+        "Start your surge plan",
+        "Send prevention and care messages",
+        "Coordinate with nearby facilities",
+        "Check FluWatch again next week",
+    ],
 }
 
 # ---------------------------------------------------------------------------

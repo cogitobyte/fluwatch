@@ -1,0 +1,458 @@
+"""UI v4 building blocks for the hospital flow (UI_SPEC_V4.md section 2).
+
+Most functions RETURN an HTML string (rendered with st.html). A few draw Streamlit widgets directly
+(header with the pill navigation, footer, charts). Every number comes from the engine's objects
+(HospitalForecast, Backtest, DataCheckReport, the uploaded series); only labels are written here.
+Anything a user typed or uploaded (hospital name, file contents) goes through html.escape (`esc`) before
+it is put into HTML.
+"""
+import base64
+import re
+from html import escape as esc
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+import guidance as G
+import theme as T
+
+DISPLAY_TO_INTERNAL = {"Normal": "Low", "Elevated": "Medium", "High": "High"}
+RANK = {"Normal": 0, "Elevated": 1, "High": 2}
+PAGES = [("Forecast", "pages/forecast.py"), ("Your data", "pages/your_data.py"),
+         ("How it works", "pages/how_it_works.py")]
+
+
+# ---------------------------------------------------------------- small helpers
+
+def day(d):
+    """'2026-10-25' -> '25 Oct'."""
+    return pd.Timestamp(d).strftime("%d %b").lstrip("0")
+
+
+def week_range(start):
+    """Sunday-Saturday week: '2026-11-01' -> '1–7 Nov'; across months -> '29 Nov–5 Dec'."""
+    a = pd.Timestamp(start)
+    b = a + pd.Timedelta(days=6)
+    return f"{a.day}–{b.day} {b:%b}" if a.month == b.month else f"{a.day} {a:%b}–{b.day} {b:%b}"
+
+
+def svg_img(svg, alt="", style=""):
+    """st.html sanitises away inline <svg>, so SVG drawings are shown as an <img> with a data URI.
+    (Inside an <img> the SVG can't use the page fonts: put text next to it in HTML instead.)"""
+    b64 = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+    return f"<img src='data:image/svg+xml;base64,{b64}' alt='{esc(alt)}' style='display:block;{style}'>"
+
+
+def pill(text, bg, fg=T.INK, border=None, extra=""):
+    b = f"border:1px solid {border};" if border else ""
+    return f"<span class='fw-pill' style='background:{bg};color:{fg};{b}{extra}'>{text}</span>"
+
+
+def expected_rank(probs):
+    """Probability-weighted band (Normal 0, Elevated 1, High 2)."""
+    return sum(RANK[b] * p for b, p in probs.items())
+
+
+def outlook(f):
+    """Where the forecast is heading from next week to the week after: 'up', 'down' or 'flat'.
+    Compares the probability-weighted band of the two forecast weeks (h2 vs h1), so it is about the
+    NEXT weeks, never about this week. The hero line and the in-2-weeks arrow both use it, so they agree."""
+    d = expected_rank(f.horizons[1].probabilities) - expected_rank(f.horizons[0].probabilities)
+    return "up" if d > 0.05 else "down" if d < -0.05 else "flat"
+
+
+ARROW = {"up": "↗", "down": "↘", "flat": "→"}
+
+
+def hero_line(band, direction):
+    """One line under the giant band word. Forward-looking (next weeks) so it never contradicts the
+    'this week' chip on the Why card (e.g. 'Dipped a little this week' + 'Flu is set to climb')."""
+    if band == "Normal":
+        return "Flu is quiet at your hospital. Business as usual."
+    if band == "High":
+        return "Flu is high at your hospital. Time for your surge plan."
+    return {"up": "Flu is set to climb at your hospital. Time to get ready.",
+            "down": "Flu is set to ease, but stays above your normal.",
+            "flat": "Flu is above your normal and set to stay there."}[direction]
+
+
+# ---------------------------------------------------------------- header, nav, footer
+
+LOGO_SVG = (f"<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'>"
+        f"<rect width='40' height='40' rx='11' fill='{T.INK}'/>"
+        f"<polyline points='10,27 16,20 21,24 30,13' fill='none' stroke='{T.YELLOW}' stroke-width='3.2' "
+        f"stroke-linecap='round' stroke-linejoin='round'/></svg>")
+
+
+def header(current, ws=None, data_to=None):
+    """Logo + wordmark | pill navigation | hospital-name pill + 'Data to ...' pill."""
+    left, mid, right = st.columns([1, 1.6, 1.2], vertical_alignment="center")
+    with left:
+        st.html(f"<div style='display:flex;align-items:center;gap:12px'>{svg_img(LOGO_SVG, 'FluWatch', 'width:40px;height:40px')}"
+                f"<span class='fw-display' style='font-weight:800;font-size:24px;letter-spacing:-0.04em;"
+                f"color:{T.INK}'>fluwatch</span></div>")
+    with mid:
+        with st.container(key="pillnav", horizontal=True):
+            for i, (label, path) in enumerate(PAGES):
+                with st.container(key=f"nav_{'on' if label == current else 'off'}_{i}", width="content"):
+                    st.page_link(path, label=label)
+    with right:
+        pills = []
+        if ws is not None:
+            pills.append(pill(esc(ws.name), T.LILAC, T.LILAC_TEXT))
+        if data_to:
+            pills.append(pill(f"Data to {day(data_to)}", "#FFFFFF", T.INK, T.CARD_BORDER))
+        if pills:
+            st.html("<div style='display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap'>"
+                    + "".join(pills) + "</div>")
+
+
+def footer(ws=None):
+    from src import demo as DM
+    left = DM.DEMO_UI_NOTE if ws is not None and ws.is_demo else "Weekly totals only, never patient data."
+    st.html(f"<div style='display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px'>"
+            f"<span class='fw-small'>{left}</span>"
+            f"<span class='fw-small'>Planning support only · not a diagnosis</span></div>")
+
+
+# ---------------------------------------------------------------- 4.1 hero
+
+def hero(f):
+    """The coloured forecast card. Background = next week's predicted band."""
+    h1, h2 = f.horizons
+    b = T.BANDS[h1.band]
+    direction = outlook(f)
+    tags = pill(f"Next week · {week_range(h1.week_start)}", T.INK, "#FFFFFF")
+    if f.lines_kind == "provisional":
+        tags += " " + pill("Estimated lines", "#FFFFFF", T.INK)
+    if any(n.startswith("Country-level data ends") for n in f.notes):
+        tags += " " + pill("Older country data", "#FFFFFF", T.INK)
+
+    def tile(label, value, dark=False):
+        bg, fg, lab = (T.INK, b["fill"] if h1.band != "Normal" else T.MINT, "#CFC8E8") if dark else ("#FFFFFF", T.INK, T.INK_SOFT)
+        return (f"<div class='fw-tile' style='background:{bg};border-radius:{T.R_TILE}px;padding:14px 16px;min-width:0'>"
+                f"<div style='font-size:13px;color:{lab}'>{label}</div>"
+                f"<div class='fw-display' style='font-weight:800;font-size:19px;letter-spacing:-0.03em;color:{fg};"
+                f"white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>{value}</div></div>")
+
+    tiles = (tile("Now", f.band_now) + tile("Next week", f"{100 * h1.chance:.0f}% sure", dark=True)
+             + tile("In 2 weeks", f"{h2.band} <span style='font-family:{T.BODY_FONT}'>{ARROW[direction]}</span>"))
+    return f"""
+<div class='fw-hero' style='position:relative;overflow:hidden;background:{b["fill"]};border-radius:{T.R_HERO}px;
+            box-sizing:border-box;padding:28px;display:flex;flex-direction:column;color:{b["text"]}'>
+  <div style='position:absolute;top:-90px;right:-90px;width:300px;height:300px;border-radius:50%;background:{b["deco"][0]}'></div>
+  <div style='position:absolute;bottom:-120px;right:40px;width:260px;height:260px;border-radius:50%;background:{b["deco"][1]}'></div>
+  <div style='position:relative;display:flex;gap:8px;flex-wrap:wrap'>{tags}</div>
+  <div class='fw-display' style='position:relative;font-weight:800;font-size:clamp(46px,6vw,76px);line-height:0.95;
+              letter-spacing:-0.04em;margin:22px 0 14px 0;color:{T.INK if h1.band != "Normal" else b["text"]}'>{h1.band}</div>
+  <div style='position:relative;font-size:19px;font-weight:500;line-height:1.3;max-width:420px'>{hero_line(h1.band, direction)}</div>
+  <div style='flex:1;min-height:24px'></div>
+  <div class='fw-tiles' style='position:relative'>{tiles}</div>
+</div>"""
+
+
+def hero_message(title, line, tone="lilac"):
+    """Text part of the non-forecast heroes (the card itself is a keyed container holding real buttons)."""
+    colour = T.LILAC_TEXT if tone == "lilac" else T.INK
+    return (f"<div class='fw-display' style='font-weight:800;font-size:clamp(34px,4.6vw,56px);line-height:0.98;"
+            f"letter-spacing:-0.04em;color:{T.INK};margin-bottom:14px'>{title}</div>"
+            f"<div style='font-size:18px;font-weight:500;color:{colour};max-width:460px'>{line}</div>")
+
+
+# ---------------------------------------------------------------- 4.3 small cards
+
+def ring(p):
+    """Chance of High in 2 weeks as a donut + 'about 2 in 5'."""
+    pct = 100 * p
+    r, sw = 38, 12
+    circ = 2 * 3.14159 * r
+    arc = circ * max(min(p, 1), 0)
+    words = G.chance_in_words(p)                                  # "about 2 in 5"
+    frac = words.replace("about ", "")
+    tone = ("Unlikely for now." if p < 0.10 else "Low, but possible." if p < 0.30 else
+            "Worth watching." if p < 0.50 else "As likely as not." if p < 0.55 else "More likely than not.")
+    svg = (f"<svg xmlns='http://www.w3.org/2000/svg' width='104' height='104' viewBox='0 0 104 104'>"
+           f"<circle cx='52' cy='52' r='{r}' fill='none' stroke='{T.HIGH_TRACK}' stroke-width='{sw}'/>"
+           f"<circle cx='52' cy='52' r='{r}' fill='none' stroke='{T.CORAL}' stroke-width='{sw}' stroke-linecap='round' "
+           f"stroke-dasharray='{arc:.1f} {circ:.1f}' transform='rotate(-90 52 52)'/></svg>")
+    donut = (f"<div style='position:relative;width:104px;height:104px;flex:none'>"
+             f"{svg_img(svg, f'{pct:.0f}% chance', 'width:104px;height:104px')}"
+             f"<div class='fw-display' style='position:absolute;inset:0;display:flex;align-items:center;"
+             f"justify-content:center;font-weight:800;font-size:19px;letter-spacing:-0.03em;color:{T.INK}'>"
+             f"{pct:.0f}%</div></div>")
+    return (f"<div class='fw-card' style='min-height:210px'>"
+            f"<div class='fw-label'>Chance of High in 2 weeks</div>"
+            f"<div style='display:flex;align-items:center;gap:16px;margin-top:18px'>{donut}"
+            f"<div style='font-size:15px;color:{T.INK_SOFT}'>About <b style='color:{T.INK}'>{frac}</b>. {tone}</div>"
+            f"</div></div>")
+
+
+def stat_card(title, big, sub, tone="lilac"):
+    bg = T.LILAC if tone == "lilac" else "#FFFFFF"
+    fg = T.LILAC_TEXT if tone == "lilac" else T.INK_SOFT
+    border = "none" if tone == "lilac" else f"1px solid {T.CARD_BORDER}"
+    return (f"<div class='fw-card' style='background:{bg};border:{border};min-height:210px;display:flex;"
+            f"flex-direction:column'>"
+            f"<div class='fw-label' style='color:{fg}'>{title}</div>"
+            f"<div class='fw-big' style='margin:auto 0;color:{T.INK}'>{big}</div>"
+            f"<div class='fw-small' style='color:{fg}'>{sub}</div></div>")
+
+
+def _number(text):
+    return re.search(r"\d+", text).group()
+
+
+def why_chips(f, series):
+    """2-3 short chips from the engine's 'why' sentence (this week's move, distance to the High line,
+    country-level direction). Returns [(text, highlighted)]. The highlighted chip is the cue that points
+    the same way as the forecast's outlook (falls back to the distance chip)."""
+    m = re.match(r"^Flu-like share (.+?) and (is .+?); the country-level flu signal is (\w+)\.$", f.why or "")
+    if not m:
+        return [(esc(f.why), True)] if f.why else []
+    trend, where, nat = m.groups()
+    s = series["signal"].dropna()
+    change = abs(s.iloc[-1] / s.iloc[-2] - 1) if len(s) >= 2 and s.iloc[-2] > 0 else 1
+    little = " a little" if change < 0.15 else ""
+    if trend == "rose this week":
+        t, t_dir = f"Rose{little} this week", "up"
+    elif trend == "fell this week":
+        t, t_dir = f"Dipped{little} this week", "down"
+    elif trend.startswith("has risen"):
+        t, t_dir = f"Up {_number(trend)} weeks in a row", "up"
+    elif trend.startswith("has fallen"):
+        t, t_dir = f"Down {_number(trend)} weeks in a row", "down"
+    else:
+        t, t_dir = "Flat this week", "flat"
+    if where.startswith("is above"):
+        w = "Above your High line"
+    elif "of the way" in where:
+        w = where[3:].replace("is ", "")                     # "69% of the way to your High line"
+    else:
+        w = "Below your normal line"
+    n = f"Country-wide flu is {nat}"
+    n_dir = {"rising": "up", "falling": "down"}.get(nat, "flat")
+    go_ = outlook(f)
+    hi = 2 if n_dir == go_ else 0 if t_dir == go_ else 1
+    return [(c, i == hi) for i, c in enumerate([t, w, n])]
+
+
+def why_card(chips):
+    pills = "".join(
+        f"<span class='fw-pill' style='font-size:14px;padding:9px 14px;"
+        f"background:{T.YELLOW if hi else '#2E2650'};color:{T.INK if hi else '#FFFFFF'}'>{text}</span>"
+        for text, hi in chips)
+    return (f"<div class='fw-card fw-rowb' style='background:{T.INK};border:none;color:#FFFFFF'>"
+            f"<div class='fw-title' style='color:#FFFFFF'>Why we think so</div>"
+            f"<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:16px'>{pills}</div></div>")
+
+
+MIN_BACKTEST_WEEKS = 26          # = the engine's own small-sample caution (half a season)
+
+
+def report_card(bt):
+    right, total = bt.weeks_right[1]
+    caught, rises = bt.rises_caught[1]
+    head = f"<div class='fw-title'>Report card</div>"
+    if total < MIN_BACKTEST_WEEKS:
+        return (f"<div class='fw-card fw-rowb' style='background:{T.MINT};border:none'>{head}"
+                f"<div class='fw-display' style='font-weight:800;font-size:22px;letter-spacing:-0.03em;margin:18px 0 8px'>"
+                f"Too few weeks to judge yet</div>"
+                f"<div class='fw-small' style='color:{T.BANDS['Normal']['text']}'>{total} past weeks so far. "
+                f"It means more as your history grows.</div></div>")
+
+    def row(label, value):
+        return (f"<div style='display:flex;justify-content:space-between;align-items:baseline;margin-top:8px'>"
+                f"<span style='font-size:14px'>{label}</span>"
+                f"<span class='fw-display' style='font-weight:800;font-size:24px;letter-spacing:-0.03em'>{value}</span></div>")
+    return (f"<div class='fw-card fw-rowb' style='background:{T.MINT};border:none;color:{T.INK}'>{head}"
+            f"<div class='fw-small' style='color:{T.BANDS['Normal']['text']}'>If you'd used FluWatch over your past "
+            f"{total} weeks</div>"
+            + row("Weeks called right", f"{100 * right / total:.0f}%")
+            + row("Rises called early", f"{caught}/{rises}" if rises else "none yet")
+            + row("False alarms", f"{bt.false_alarms[1]}") + "</div>")
+
+
+CONF_PILL = {"High": (T.MINT, T.BANDS["Normal"]["text"]), "Reduced": (T.YELLOW, T.INK), "Low": (T.HIGH_TRACK, "#8A2414")}
+
+
+def confidence_card(f):
+    bg, fg = CONF_PILL.get(f.confidence, (T.LILAC, T.LILAC_TEXT))
+    return (f"<div class='fw-card fw-rowb'>"
+            f"<div class='fw-label'>Confidence</div>"
+            f"<div style='margin:12px 0'><span class='fw-pill fw-display' style='background:{bg};color:{fg};"
+            f"font-size:17px;padding:8px 18px;font-weight:700'>{esc(f.confidence)}</span></div>"
+            f"<div style='font-size:14px;color:{T.INK_SOFT}'>{esc(f.confidence_reason)}</div></div>")
+
+
+def banner(text):
+    """A slim yellow notice (e.g. the stale country-level data message)."""
+    return (f"<div style='background:#FFF3C4;border:1px solid {T.YELLOW};border-radius:999px;padding:10px 18px;"
+            f"font-size:14px;color:{T.INK}'>{esc(text)}</div>")
+
+
+# ---------------------------------------------------------------- 4.2 sparkline
+
+def sparkline(series, f, weeks=12):
+    """Inline SVG: last 12 weeks (navy), normal + High lines (dashed), and the 2 forecast weeks as a
+    band-coloured zone with hollow dots at the probability-weighted expected share."""
+    W, H, L, R, TOP, BOT = 560, 170, 10, 10, 12, 12
+    d = series.tail(weeks).reset_index(drop=True)
+    sig = d["signal"].tolist()
+    has_lines = f.status in ("forecast", "not_enough_history") and pd.notna(f.epi) and pd.notna(f.high)
+    future = []
+    if f.status == "forecast" and f.expected_total_visits:
+        future = [(hz.band, 100 * hz.visits_mid / f.expected_total_visits) for hz in f.horizons]
+    vals = [v for v in sig if pd.notna(v)] + [v for _, v in future] + ([f.high] if has_lines else [])
+    ymax = max(vals) * 1.15 if vals else 1
+    slots = weeks + 2
+    step = (W - L - R) / (slots - 1)
+    off = weeks - len(d)                                     # fewer than 12 weeks: start further right
+
+    def x(i):
+        return L + (i + off) * step
+
+    def y(v):
+        return TOP + (1 - v / ymax) * (H - TOP - BOT)
+
+    parts = []
+    if future and has_lines:                                 # forecast zone(s), one per band
+        bounds = {"Normal": (0, f.epi), "Elevated": (f.epi, f.high), "High": (f.high, ymax)}
+        groups = [[0, future[0][0]]]
+        if future[1][0] != future[0][0]:
+            groups.append([1, future[1][0]])
+        for k, (i, band) in enumerate(groups):
+            lo, hi = bounds[band]
+            x0 = x(len(d) + i) - step * 0.45
+            x1 = x(len(d) + (1 if len(groups) == 1 else i)) + step * 0.45
+            parts.append(f"<rect x='{x0:.1f}' y='{y(hi):.1f}' width='{min(x1, W) - x0:.1f}' "
+                         f"height='{max(y(lo) - y(hi), 6):.1f}' rx='12' fill='{T.BANDS[band]['fill']}' fill-opacity='0.55'/>")
+    if has_lines:
+        parts.append(f"<line x1='0' x2='{W}' y1='{y(f.epi):.1f}' y2='{y(f.epi):.1f}' stroke='{T.AMBER_LINE}' "
+                     f"stroke-width='2' stroke-dasharray='6 6'/>")
+        parts.append(f"<line x1='0' x2='{W}' y1='{y(f.high):.1f}' y2='{y(f.high):.1f}' stroke='{T.CORAL}' "
+                     f"stroke-width='2' stroke-dasharray='6 6'/>")
+    pts = [(x(i), y(v)) for i, v in enumerate(sig) if pd.notna(v)]
+    if pts:
+        parts.append(f"<polyline points='{' '.join(f'{a:.1f},{b:.1f}' for a, b in pts)}' fill='none' stroke='{T.INK}' "
+                     f"stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>")
+        imputed = d["imputed"].astype(bool).tolist() if "imputed" in d else [False] * len(d)
+        for i, v in enumerate(sig):                          # estimated (filled-gap) weeks: small hollow points
+            if pd.notna(v) and imputed[i]:
+                parts.append(f"<circle cx='{x(i):.1f}' cy='{y(v):.1f}' r='4' fill='#FFFFFF' stroke='{T.INK}' stroke-width='2'/>")
+        lx, ly = pts[-1]
+        if future:
+            fx = [(x(len(d) + i), y(v)) for i, (_, v) in enumerate(future)]
+            chain = [(lx, ly)] + fx
+            parts.append(f"<polyline points='{' '.join(f'{a:.1f},{b:.1f}' for a, b in chain)}' fill='none' "
+                         f"stroke='{T.INK}' stroke-width='3' stroke-linecap='round' stroke-dasharray='0.1 8'/>")
+            for a, b in fx:
+                parts.append(f"<circle cx='{a:.1f}' cy='{b:.1f}' r='7' fill='#FFFFFF' stroke='{T.INK}' stroke-width='3'/>")
+        parts.append(f"<circle cx='{lx:.1f}' cy='{ly:.1f}' r='6.5' fill='{T.INK}'/>")
+    svg = svg_img(f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -8 {W + 16} {H + 16}'>{''.join(parts)}</svg>",
+                  f"Flu-like share, last {len(d)} weeks{' and the 2-week forecast' if future else ''}",
+                  "width:100%;height:auto")
+    leg = [f"<span><b style='color:{T.INK}'>—</b> your flu-like share</span>"]
+    if has_lines:
+        leg += [f"<span style='color:{T.AMBER_LINE}'>- - <span style='color:{T.INK_SOFT}'>your normal line</span></span>",
+                f"<span style='color:{T.CORAL}'>- - <span style='color:{T.INK_SOFT}'>your High line</span></span>"]
+    if future:
+        leg.append(f"<span><span style='display:inline-block;width:10px;height:10px;border-radius:3px;"
+                   f"background:{T.BANDS[future[0][0]]['fill']};vertical-align:-1px'></span> forecast zone · "
+                   f"○ expected</span>")
+    return svg + ("<div class='fw-small' style='display:flex;gap:16px;flex-wrap:wrap;margin-top:12px'>"
+                  + "".join(leg) + "</div>")
+
+
+# ---------------------------------------------------------------- data health / checks
+
+def check_status(report):
+    """(chip text, background, text colour) for a DataCheckReport."""
+    if report is None:
+        return "No data yet", T.LILAC, T.LILAC_TEXT
+    if not report.ok:
+        return "Needs a fix", T.HIGH_TRACK, "#8A2414"
+    if report.warnings:
+        n = len(report.warnings)
+        return f"{n} warning{'s' if n != 1 else ''}", T.YELLOW, T.INK
+    return "All good", T.MINT, T.BANDS["Normal"]["text"]
+
+
+def check_rows(report):
+    """Each check item as a row: icon, plain message, affected weeks. Blocking first."""
+    rows = []
+    for kind, items in (("block", report.blocking), ("warn", report.warnings)):
+        for it in items:
+            icon, colour = ("✕", T.CORAL) if kind == "block" else ("!", T.AMBER_LINE)
+            weeks = ""
+            if it.weeks:
+                shown = ", ".join(esc(str(w)) for w in it.weeks[:6])
+                weeks = (f"<div class='fw-small' style='margin-top:2px'>Weeks: {shown}"
+                         f"{f' and {len(it.weeks) - 6} more' if len(it.weeks) > 6 else ''}</div>")
+            rows.append(f"<div style='display:flex;gap:12px;align-items:flex-start;background:{T.LILAC_SOFT};"
+                        f"border-radius:16px;padding:12px 14px'>"
+                        f"<span style='flex:none;width:26px;height:26px;border-radius:50%;background:{colour};color:#FFFFFF;"
+                        f"display:flex;align-items:center;justify-content:center;font-weight:700'>{icon}</span>"
+                        f"<div><div style='font-size:15px'>{esc(it.message)}</div>{weeks}</div></div>")
+    return "<div style='display:flex;flex-direction:column;gap:8px'>" + "".join(rows) + "</div>"
+
+
+# ---------------------------------------------------------------- full charts (plotly)
+
+def _style(fig, height):
+    fig.update_layout(height=height, margin=dict(l=8, r=8, t=10, b=8), paper_bgcolor="rgba(0,0,0,0)",
+                      plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Outfit, sans-serif", size=13, color=T.INK),
+                      legend=dict(orientation="h", y=-0.18, x=0), hoverlabel=dict(font_family="Outfit, sans-serif"))
+    fig.update_xaxes(showgrid=False, linecolor=T.CARD_BORDER)
+    fig.update_yaxes(gridcolor="#F1EADF", zeroline=False)
+    return fig
+
+
+def full_chart(feat, f, series):
+    """The full history (last 2 years): flu-like share, own or estimated lines per season, forecast weeks."""
+    d = feat.tail(104).copy()
+    d["date"] = pd.to_datetime(d["week_start_date"])
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=d["date"], y=d["signal"], mode="lines", name="Your flu-like share (%)",
+                             line=dict(color=T.INK, width=3)))
+    imp = d[d["imputed"].astype(bool)]
+    if len(imp):
+        fig.add_trace(go.Scatter(x=imp["date"], y=imp["signal"], mode="markers", name="Estimated week (filled gap)",
+                                 marker=dict(size=9, color="white", line=dict(color=T.INK, width=2))))
+    label = {"own": "your own", "provisional": "estimated"}
+    for col, colour, title in (("epi_thr", T.AMBER_LINE, "Normal line"), ("high_thr", T.CORAL, "High line")):
+        for kind in d["lines_kind"].dropna().unique():
+            g = d[d["lines_kind"] == kind]
+            fig.add_trace(go.Scatter(x=g["date"], y=g[col], mode="lines", line_shape="hv",
+                                     name=f"{title} ({label.get(kind, kind)})",
+                                     line=dict(color=colour, width=2, dash="dash" if kind == "provisional" else "solid")))
+    if f.lines_kind == "provisional":                        # own past peaks, for reference only
+        s = series[series["season"] < series["season"].iloc[-1]]
+        if len(s):
+            peaks = s.loc[s.groupby("season")["signal"].idxmax().values]
+            fig.add_trace(go.Scatter(x=pd.to_datetime(peaks["week_start_date"]), y=peaks["signal"], mode="markers",
+                                     name="Your past peak (reference only)",
+                                     marker=dict(symbol="triangle-up", size=11, color=T.CORAL)))
+    for i, hz in enumerate(f.horizons):                      # forecast weeks shaded in their band colour;
+        start = pd.Timestamp(hz.week_start)                  # one label for both, so they never overlap
+        fig.add_vrect(x0=start, x1=start + pd.Timedelta(days=7), line_width=0, opacity=0.55,
+                      fillcolor=T.BANDS[hz.band]["fill"],
+                      **({"annotation_text": "forecast", "annotation_position": "top right"} if i == 0 else {}))
+    _style(fig, 400)
+    fig.update_yaxes(title="% of visits that are flu-like", rangemode="tozero")
+    return fig
+
+
+def backtest_strip(bt, weeks=78):
+    """What happened vs what FluWatch said 1 week before, for the last ~1.5 years of past weeks."""
+    tl = bt.timeline.tail(weeks)
+    if not len(tl):
+        return None
+    z = [[RANK[b] for b in tl["band"]], [RANK[b] for b in tl["forecast_1wk_before"]]]
+    c = [T.BANDS[b]["fill"] for b in ("Normal", "Elevated", "High")]
+    fig = go.Figure(go.Heatmap(
+        z=z, x=pd.to_datetime(tl["week_start_date"]), y=["What happened", "FluWatch, 1 week before"],
+        zmin=0, zmax=2, showscale=False, xgap=2, ygap=6,
+        colorscale=[[0, c[0]], [0.33, c[0]], [0.34, c[1]], [0.66, c[1]], [0.67, c[2]], [1, c[2]]],
+        customdata=[tl["band"], tl["forecast_1wk_before"]], hovertemplate="%{x|%d %b %Y}: %{customdata}<extra></extra>"))
+    return _style(fig, 150)

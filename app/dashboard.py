@@ -2,17 +2,15 @@
 
 Launch:  python run.py app      (same as: streamlit run app/dashboard.py)
 
-This file only builds the frame every page shares:
-  sidebar  = navigation rail (logo, pages, workspace info)
-  header   = page title (+ hospital name) on the main pages;
-             legacy pages: page title | service-area state | Facility/Public switch + status pills
-  page     = one of app/pages/*.py, each answering one question
-  footer   = the disclaimer, once
+This file only picks the page and its frame:
+  hospital flow (Forecast, Your data, How it works) = UI v4 "pastel bento" (theme.py, components.py):
+      Streamlit's own navigation is hidden; each page draws the top bar with the pill navigation and its footer.
+  legacy US-state pages = the old frame (sidebar, state selector, status pills, footer), reachable only from
+      the small "Legacy views" link at the bottom of How it works, with a link back.
 All data is READ from data/processed/ (see data.py); nothing is trained here.
 """
 import sys
 import traceback
-from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -21,21 +19,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # so pages can "impor
 import data as D      # noqa: E402
 import state as S     # noqa: E402
 import style as UI    # noqa: E402
+import theme          # noqa: E402
 
 st.set_page_config(page_title="FluWatch", page_icon=str(UI.MARK_PNG), layout="wide")
-UI.apply()
 
 FOOTER = ("FluWatch demo · built on CDC ILINet aggregate data · population-level planning support only · "
           "not a diagnostic tool and not a pandemic prediction")
-NEUTRAL_FOOTER = ("FluWatch · weekly totals only, no patient data · population-level planning support only · "
-                  "not a diagnostic tool and not a pandemic prediction")
-
 # ---------------------------------------------------------------------------
-# Navigation: the hospital flow is home; the old state-based pages sit in a separate "Legacy" group,
-# so nothing with state names appears unless someone opens that group.
+# Navigation: hidden (position="hidden"). The hospital flow has its own pill navigation (components.header);
+# the old state-based pages are only reachable from "Legacy views" on How it works.
 # ---------------------------------------------------------------------------
 MAIN = [
-    st.Page("pages/hospital.py", title="Hospital forecast", icon=":material/local_hospital:", default=True),
+    st.Page("pages/forecast.py", title="Forecast", icon=":material/partly_cloudy_day:", default=True),
+    st.Page("pages/your_data.py", title="Your data", icon=":material/upload_file:"),
     st.Page("pages/how_it_works.py", title="How it works", icon=":material/help:"),
 ]
 LEGACY = [
@@ -47,8 +43,7 @@ LEGACY = [
     st.Page("pages/settings.py", title="Settings", icon=":material/tune:"),
     st.Page("pages/about.py", title="About", icon=":material/info:"),
 ]
-page = st.navigation({"FluWatch": MAIN, "Legacy (US states)": LEGACY})
-st.logo(str(UI.LOGO_SVG), size="large", icon_image=str(UI.MARK_PNG))
+page = st.navigation(MAIN + LEGACY, position="hidden")
 is_legacy = page.title in {p.title for p in LEGACY}
 
 # Session defaults for the legacy pages are always set up (this draws nothing on screen), so a legacy page
@@ -61,6 +56,13 @@ if is_legacy:
     # -----------------------------------------------------------------------
     # Legacy frame (unchanged): state forecasts, service-area selector, status pills
     # -----------------------------------------------------------------------
+    UI.apply()
+    st.logo(str(UI.LOGO_SVG), size="large", icon_image=str(UI.MARK_PNG))
+    with st.sidebar:
+        st.page_link("pages/forecast.py", label="← Back to FluWatch")
+        st.caption("Legacy views (US states)")
+        for p in LEGACY:
+            st.page_link(p, label=p.title, icon=p.icon)
     if pred is None or pred.empty:
         st.error("FluWatch has no forecast data yet. Run `python run.py predict` to create "
                  "data/processed/predictions_latest.csv, then reload this page.")
@@ -90,14 +92,10 @@ if is_legacy:
                         + "<br>" + UI.pill("Demo mode", "demo") + "</div>", width="content")
 else:
     # -----------------------------------------------------------------------
-    # Neutral frame for the hospital flow: title and hospital name only (no regions anywhere)
+    # Hospital flow: UI v4 theme only. Each page draws its own top bar (logo, pill nav, hospital pills)
+    # and footer; no regions anywhere.
     # -----------------------------------------------------------------------
-    hospital = escape(st.session_state.get("hospital_name") or "")     # typed by the user: escape before HTML
-    if hospital:
-        st.sidebar.html(f"<div class='fw-ws'>Hospital<br><b>{hospital}</b></div>")
-    with st.container(key="hdr"):
-        st.markdown(f"# {page.title}")
-        st.html(f"<div class='fw-muted'>{'Hospital: <i>' + hospital + '</i>' if hospital else 'No hospital selected yet'}</div>")
+    theme.inject()
 
 # ---------------------------------------------------------------------------
 # The page itself. Errors become a friendly message, never a raw traceback.
@@ -113,4 +111,5 @@ except Exception as exc:  # noqa: BLE001
     traceback.print_exc()                  # full details go to the terminal for the developer
     print(f"[FluWatch] page error on {page.title}: {exc!r}", file=sys.stderr)
 
-st.html(f"<div class='fw-footer'>{FOOTER if is_legacy else NEUTRAL_FOOTER}</div>")
+if is_legacy:
+    st.html(f"<div class='fw-footer'>{FOOTER}</div>")

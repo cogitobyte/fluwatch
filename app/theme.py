@@ -1,0 +1,170 @@
+"""UI v4 "pastel bento" design tokens + the CSS injected on every hospital-flow page (UI_SPEC_V4.md section 1).
+
+Only LOOK lives here: colours, sizes, fonts and widget restyling. No numbers, no data.
+Cards that hold real Streamlit widgets are made with st.container(key="...") and styled through the
+`.st-key-<key>` class Streamlit adds to them:
+    key starts with "wcard"  -> white card            key starts with "lcard"  -> lilac card
+    key starts with "hero"   -> hero card (lilac / white-with-coral-border variants below)
+The legacy US-state pages do NOT call inject(): they keep their own style (app/style.py).
+"""
+import streamlit as st
+
+# ---------------------------------------------------------------- tokens
+BG = "#FBF6EE"            # cream page
+INK = "#1B1530"           # text, dark cards, primary buttons
+INK_SOFT = "#4A4360"      # secondary text
+CARD = "#FFFFFF"
+CARD_BORDER = "#EEE6DA"
+LILAC = "#E6E0FF"
+LILAC_TEXT = "#3E3566"
+LILAC_SOFT = "#F6F1FF"
+PURPLE = "#5B3FD6"
+AMBER_LINE = "#E0A800"    # the normal (epidemic) line in charts
+
+# bands (display names). `fill` = card/zone colour, `text` = text on it, `deco` = the hero's two decorative circles
+BANDS = {
+    "Normal":   {"fill": "#C9F2DD", "text": "#24513B", "deco": ("#A6E6C6", "#E2F9ED"), "line": "#3FAF7A"},
+    "Elevated": {"fill": "#FFD24A", "text": INK,       "deco": ("#FFB72E", "#FFE59A"), "line": "#E0A800"},
+    "High":     {"fill": "#FF6B57", "text": INK,       "deco": ("#FF4F3A", "#FF9C8E"), "line": "#FF6B57"},
+}
+HIGH_TRACK = "#FFE1DB"    # ring track
+CORAL = BANDS["High"]["fill"]
+MINT = BANDS["Normal"]["fill"]
+YELLOW = BANDS["Elevated"]["fill"]
+
+R_HERO, R_CARD, R_TILE = 32, 28, 20
+PAD, GAP = 24, 18
+
+DISPLAY_FONT = "'Unbounded', 'Outfit', system-ui, sans-serif"
+BODY_FONT = "'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif"
+
+# Bundled fonts (app/static/fonts, served by Streamlit static serving) with Google Fonts as the online fallback.
+_FONTS = """
+@font-face { font-family: 'Unbounded'; font-weight: 200 900; font-display: swap;
+  src: url('app/static/fonts/unbounded-latin.woff2') format('woff2'),
+       url('https://fonts.gstatic.com/s/unbounded/v12/Yq6W-LOTXCb04q32xlpwu8Zf.woff2') format('woff2'); }
+@font-face { font-family: 'Outfit'; font-weight: 100 900; font-display: swap;
+  src: url('app/static/fonts/outfit-latin.woff2') format('woff2'),
+       url('https://fonts.gstatic.com/s/outfit/v15/QGYvz_MVcBeNP4NJtEtq.woff2') format('woff2'); }
+"""
+
+_CSS = f"""
+/* ---- Streamlit chrome off: header, toolbar, Deploy, menu, footer, sidebar ---- */
+header[data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDecoration"],
+[data-testid="stAppDeployButton"], #MainMenu, footer, [data-testid="stStatusWidget"],
+section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stSidebarNav"]
+  {{ display: none !important; }}
+
+/* ---- page ---- */
+.stApp {{ background: {BG}; color: {INK}; }}
+.stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea, .stApp button, .stApp div[data-testid="stMarkdownContainer"]
+  {{ font-family: {BODY_FONT}; }}
+[data-testid="stMainBlockContainer"], .block-container
+  {{ max-width: 1280px; padding: 28px 24px 24px 24px !important; }}
+[data-testid="stHorizontalBlock"] {{ gap: {GAP}px; }}
+[data-testid="stMain"] [data-testid="stVerticalBlock"] {{ gap: {GAP}px; }}
+.stApp p, .stApp li {{ font-size: 15px; }}
+.stApp h1, .stApp h2, .stApp h3 {{ font-family: {DISPLAY_FONT}; letter-spacing: -0.02em; color: {INK}; }}
+a {{ color: {PURPLE}; }}
+
+/* ---- buttons as pills ---- */
+.stButton button, .stDownloadButton button, .stFormSubmitButton button, [data-testid="stPageLink"] a {{
+  border-radius: 999px !important; min-height: 44px; padding: 0 20px !important; font-weight: 600;
+  font-family: {BODY_FONT}; box-shadow: none !important; transition: transform .08s ease;
+}}
+.stButton button:active, .stFormSubmitButton button:active {{ transform: scale(0.98); }}
+button[kind="primary"], button[kind="primaryFormSubmit"], [data-testid="stBaseButton-primary"],
+[data-testid="stBaseButton-primaryFormSubmit"] {{
+  background: {INK} !important; color: #FFFFFF !important; border: 1px solid {INK} !important;
+}}
+button[kind="secondary"], button[kind="secondaryFormSubmit"], [data-testid="stBaseButton-secondary"],
+[data-testid="stBaseButton-secondaryFormSubmit"], .stDownloadButton button {{
+  background: #FFFFFF !important; color: {INK} !important; border: 1px solid {CARD_BORDER} !important;
+}}
+button[kind="secondary"]:hover, .stDownloadButton button:hover {{ border-color: {INK} !important; }}
+/* a "link" button: plain underlined text, used for "Full history ->" */
+.st-key-fullhist button {{ background: transparent !important; border: none !important; min-height: 28px;
+  padding: 0 !important; text-decoration: underline; color: {INK} !important; font-size: 13px; }}
+
+/* ---- inputs: rounded, 50px, white ---- */
+[data-testid="stTextInput"] div[data-baseweb="input"], [data-testid="stNumberInputContainer"],
+[data-testid="stDateInput"] div[data-baseweb="input"] {{
+  border-radius: 999px !important; min-height: 50px; background: #FFFFFF !important;
+  border: 1px solid {CARD_BORDER} !important; padding-left: 10px;
+}}
+[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input, [data-testid="stDateInput"] input
+  {{ background: #FFFFFF !important; font-size: 15px; }}
+div[data-baseweb="input"]:focus-within, [data-testid="stNumberInputContainer"]:focus-within {{ border-color: {PURPLE} !important; box-shadow: 0 0 0 3px {LILAC} !important; }}
+[data-testid="stNumberInput"] button {{ display: none !important; }}   /* no +/- steppers: type the number */
+[data-testid="stNumberInputContainer"] div[data-baseweb="input"] {{ border: none !important; background: transparent !important; }}
+
+/* ---- checkboxes as lilac rows (prep list) ---- */
+[data-testid="stCheckbox"] {{ background: {LILAC_SOFT}; border-radius: 16px; padding: 12px 16px; width: 100%; }}
+[data-testid="stCheckbox"] label p {{ font-size: 15px; color: {INK}; }}
+
+/* ---- file uploader: rounded dashed lilac box ---- */
+[data-testid="stFileUploaderDropzone"] {{
+  background: {LILAC_SOFT} !important; border: 2px dashed #B9ACF2 !important; border-radius: {R_TILE}px !important;
+}}
+
+/* ---- expanders and tabs ---- */
+[data-testid="stExpander"] details {{ background: #FFFFFF; border: 1px solid {CARD_BORDER} !important;
+  border-radius: {R_TILE}px !important; }}
+[data-testid="stExpander"] summary p {{ font-weight: 600; }}
+.stTabs [data-baseweb="tab-list"] {{ gap: 8px; }}
+.stTabs [data-baseweb="tab"] {{ border-radius: 999px; padding: 6px 16px; background: {LILAC_SOFT}; height: 40px; }}
+.stTabs [aria-selected="true"] {{ background: {INK} !important; }}
+.stTabs [aria-selected="true"] p {{ color: #FFFFFF !important; }}
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] {{ display: none; }}
+
+/* ---- pill navigation (st.page_link) ---- */
+.st-key-pillnav {{ background: #FFFFFF; border: 1px solid {CARD_BORDER}; border-radius: 999px; padding: 5px;
+  width: fit-content !important; margin: 0 auto; gap: 4px !important; }}
+.st-key-pillnav [data-testid="stPageLink"] a {{ min-height: 38px; background: transparent; border: none; }}
+.st-key-pillnav [data-testid="stPageLink"] a p {{ font-size: 14px; font-weight: 600; color: {INK}; }}
+.st-key-pillnav [class*="st-key-nav_on"] [data-testid="stPageLink"] a {{ background: {INK}; }}
+.st-key-pillnav [class*="st-key-nav_on"] [data-testid="stPageLink"] a p {{ color: #FFFFFF; }}
+
+/* ---- bento cards that hold widgets ---- */
+div[class*="st-key-wcard"] {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: {R_CARD}px;
+  padding: {PAD}px; }}
+div[class*="st-key-lcard"] {{ background: {LILAC}; border-radius: {R_CARD}px; padding: {PAD}px; }}
+div[class*="st-key-hero"] {{ border-radius: {R_HERO}px; padding: 32px; min-height: 500px; justify-content: center;
+  position: relative; overflow: hidden; }}
+div[class*="st-key-hero_lilac"] {{ background: {LILAC}; }}
+div[class*="st-key-hero_fix"] {{ background: #FFFFFF; border: 3px solid {CORAL}; }}
+div[class*="st-key-wcard"] [data-testid="stVerticalBlock"], div[class*="st-key-lcard"] [data-testid="stVerticalBlock"]
+  {{ gap: 10px; }}
+
+/* ---- HTML components (app/components.py) ---- */
+.fw-card {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: {R_CARD}px; padding: {PAD}px;
+  height: 100%; box-sizing: border-box; color: {INK}; font-family: {BODY_FONT}; }}
+.fw-title {{ font-family: {DISPLAY_FONT}; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; margin: 0 0 4px 0; }}
+.fw-label {{ font-size: 14px; font-weight: 500; color: {INK_SOFT}; }}
+.fw-small {{ font-size: 13px; color: {INK_SOFT}; }}
+.fw-big {{ font-family: {DISPLAY_FONT}; font-weight: 800; font-size: 50px; line-height: 1; letter-spacing: -0.04em; }}
+.fw-pill {{ display: inline-block; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600;
+  white-space: nowrap; }}
+.fw-display {{ font-family: {DISPLAY_FONT}; }}
+.fw-hero {{ min-height: 540px; }}                      /* = the right column: ring/visits row + sparkline card */
+.fw-tiles {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }}
+.fw-rowb {{ min-height: 262px; }}                     /* Row B cards share one height */
+.fw-tall {{ min-height: 500px; }}                     /* side cards next to a non-forecast hero */
+/* prep checklist: each item a full-width lilac row */
+div[class*="st-key-wcard_prep"] .stElementContainer, div[class*="st-key-wcard_prep"] [data-testid="stCheckbox"],
+div[class*="st-key-wcard_prep"] [data-testid="stCheckbox"] label {{ width: 100% !important; }}
+@media (max-width: 640px) {{
+  div[class*="st-key-hero"] {{ min-height: 0; padding: 24px; }}
+  .fw-hero {{ min-height: 0; padding: 24px !important; }}
+  .fw-hero .fw-display {{ margin-top: 16px; }}
+  .fw-tiles {{ grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }}   /* tiles become rows on phones */
+  .fw-tile {{ display: flex; justify-content: space-between; align-items: center; padding: 12px 16px !important; }}
+  .fw-rowb, .fw-tall {{ min-height: 0; }}
+  .fw-big {{ font-size: 42px; }}
+}}
+"""
+
+
+def inject():
+    """Fonts + CSS for the hospital-flow pages. Call once per page run (dashboard.py does)."""
+    st.html(f"<style>{_FONTS}{_CSS}</style>")
