@@ -1176,7 +1176,147 @@
         "false High alarms": 219
       }
     ],
-    "recommended_minimum_history": "**3 usable season(s)** of weekly data (rule: the smallest history whose macro-F1 is within 0.02 of full history at every level, for both horizons). Fewer seasons rely on the state's lines and are only safe if the hospital's %ILI level matches its state's."
+    "recommended_minimum_history": "**3 usable season(s)** of weekly data (rule: the smallest history whose macro-F1 is within 0.02 of full history at every level, for both horizons). Fewer seasons rely on the state's lines and are only safe if the hospital's %ILI level matches its state's.",
+    "D2_provisional_lines": {
+      "table": [
+        {
+          "h": 1,
+          "history": "1 season(s)",
+          "level": 0.7,
+          "macro-F1 provisional": "0.705 \u00b1 0.012",
+          "macro-F1 state lines (ref)": "0.710 \u00b1 0.008",
+          "macro-F1 full own lines": "0.744 \u00b1 0.009",
+          "provisional \u2212 state": "-0.005",
+          "High recall prov / state": "0.621 / 0.418",
+          "false High alarms prov / state": "216 / 44"
+        },
+        {
+          "h": 1,
+          "history": "1 season(s)",
+          "level": 1.0,
+          "macro-F1 provisional": "0.718 \u00b1 0.005",
+          "macro-F1 state lines (ref)": "0.755 \u00b1 0.004",
+          "macro-F1 full own lines": "0.773 \u00b1 0.007",
+          "provisional \u2212 state": "-0.036",
+          "High recall prov / state": "0.632 / 0.822",
+          "false High alarms prov / state": "222 / 265"
+        },
+        {
+          "h": 1,
+          "history": "1 season(s)",
+          "level": 1.5,
+          "macro-F1 provisional": "0.734 \u00b1 0.007",
+          "macro-F1 state lines (ref)": "0.548 \u00b1 0.004",
+          "macro-F1 full own lines": "0.797 \u00b1 0.003",
+          "provisional \u2212 state": "+0.186",
+          "High recall prov / state": "0.663 / 0.984",
+          "false High alarms prov / state": "229 / 999"
+        },
+        {
+          "h": 2,
+          "history": "1 season(s)",
+          "level": 0.7,
+          "macro-F1 provisional": "0.671 \u00b1 0.004",
+          "macro-F1 state lines (ref)": "0.704 \u00b1 0.007",
+          "macro-F1 full own lines": "0.701 \u00b1 0.008",
+          "provisional \u2212 state": "-0.033",
+          "High recall prov / state": "0.617 / 0.493",
+          "false High alarms prov / state": "304 / 135"
+        },
+        {
+          "h": 2,
+          "history": "1 season(s)",
+          "level": 1.0,
+          "macro-F1 provisional": "0.683 \u00b1 0.005",
+          "macro-F1 state lines (ref)": "0.704 \u00b1 0.006",
+          "macro-F1 full own lines": "0.724 \u00b1 0.004",
+          "provisional \u2212 state": "-0.021",
+          "High recall prov / state": "0.635 / 0.805",
+          "false High alarms prov / state": "314 / 408"
+        },
+        {
+          "h": 2,
+          "history": "1 season(s)",
+          "level": 1.5,
+          "macro-F1 provisional": "0.698 \u00b1 0.003",
+          "macro-F1 state lines (ref)": "0.539 \u00b1 0.003",
+          "macro-F1 full own lines": "0.739 \u00b1 0.006",
+          "provisional \u2212 state": "+0.160",
+          "High recall prov / state": "0.670 / 0.969",
+          "false High alarms prov / state": "320 / 1054"
+        },
+        {
+          "h": 1,
+          "history": "2 season(s)",
+          "level": 0.7,
+          "macro-F1 provisional": "0.725 \u00b1 0.012",
+          "macro-F1 state lines (ref)": "0.710 \u00b1 0.008",
+          "macro-F1 full own lines": "0.744 \u00b1 0.009",
+          "provisional \u2212 state": "+0.014",
+          "High recall prov / state": "0.620 / 0.418",
+          "false High alarms prov / state": "177 / 44"
+        },
+        {
+          "h": 1,
+          "history": "2 season(s)",
+          "level": 1.0,
+          "macro-F1 provisional": "0.738 \u00b1 0.003",
+          "macro-F1 state lines (ref)": "0.755 \u00b1 0.004",
+          "macro-F1 full own lines": "0.773 \u00b1 0.007",
+          "provisional \u2212 state": "-0.017",
+          "High recall prov / state": "0.632 / 0.822",
+          "false High alarms prov / state": "184 / 265"
+        },
+        {
+          "h": 1,
+          "history": "2 season(s)",
+          "level": 1.5,
+          "macro-F1 provisional": "0.757 \u00b1 0.004",
+          "macro-F1 state lines (ref)": "0.548 \u00b1 0.004",
+          "macro-F1 full own lines": "0.797 \u00b1 0.003",
+          "provisional \u2212 state": "+0.209",
+          "High recall prov / state": "0.656 / 0.984",
+          "false High alarms prov / state": "186 / 999"
+        },
+        {
+          "h": 2,
+          "history": "2 season(s)",
+          "level": 0.7,
+          "macro-F1 provisional": "0.690 \u00b1 0.003",
+          "macro-F1 state lines (ref)": "0.704 \u00b1 0.007",
+          "macro-F1 full own lines": "0.701 \u00b1 0.008",
+          "provisional \u2212 state": "-0.014",
+          "High recall prov / state": "0.615 / 0.493",
+          "false High alarms prov / state": "259 / 135"
+        },
+        {
+          "h": 2,
+          "history": "2 season(s)",
+          "level": 1.0,
+          "macro-F1 provisional": "0.704 \u00b1 0.007",
+          "macro-F1 state lines (ref)": "0.704 \u00b1 0.006",
+          "macro-F1 full own lines": "0.724 \u00b1 0.004",
+          "provisional \u2212 state": "-0.000",
+          "High recall prov / state": "0.637 / 0.805",
+          "false High alarms prov / state": "267 / 408"
+        },
+        {
+          "h": 2,
+          "history": "2 season(s)",
+          "level": 1.5,
+          "macro-F1 provisional": "0.718 \u00b1 0.003",
+          "macro-F1 state lines (ref)": "0.539 \u00b1 0.003",
+          "macro-F1 full own lines": "0.739 \u00b1 0.006",
+          "provisional \u2212 state": "+0.179",
+          "High recall prov / state": "0.660 / 0.969",
+          "false High alarms prov / state": "268 / 1054"
+        }
+      ],
+      "mean_provisional_minus_state_lines": {
+        "1 season(s)": 0.042,
+        "2 season(s)": 0.062
+      }
+    }
   },
   "known_limits": [
     "A location needs its own epidemic and High lines: 3 usable past seasons (and 20+ quiet weeks) for the epidemic line and 3+ past peaks for the High line. Otherwise state lines must be used.",
@@ -1186,5 +1326,10 @@
     "CDC revises recent weeks; training used final revised values.",
     "Quiet (non-flu) weeks come from NATIONAL lab data, applied to every location."
   ],
-  "sklearn_version": "1.6.1"
+  "sklearn_version": "1.6.1",
+  "typical_line_gap": {
+    "value": 2.024,
+    "state_seasons": 644,
+    "definition": "median high_thr / epi_thr over state-seasons with both lines, modelling seasons (no 2020-21, no current season)"
+  }
 }

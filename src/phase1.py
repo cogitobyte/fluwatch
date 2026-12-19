@@ -40,7 +40,7 @@ from . import config as C
 from .features import add_targets, build_features
 from .features_relative import (add_relative_targets, allowed_features, build_relative_features,
                                 national_context)
-from .labels import add_labels, band, compute_lines
+from .labels import add_labels, band, compute_lines, provisional_lines
 from .load import load_all
 from .models import make_models, score_detailed, train_rows
 from .profiles import FLU
@@ -111,6 +111,14 @@ def modelling_rows(frame):
     excluded = C.EXCLUDE_FROM_MODELLING + [s for s in [current_season(frame)] if s]
     data = frame.dropna(subset=FEATS + SM_COLS + ["label"])
     return data[~data["season"].isin(excluded)].copy(), excluded
+
+
+def typical_line_gap(frame, excluded):
+    """Median High/epidemic line ratio over every state-season (in the modelling seasons) with both lines.
+    Used for a hospital's provisional High line; stored in the FLU profile and the model card."""
+    lines = frame[~frame["season"].isin(excluded)].drop_duplicates(["state", "season"])
+    lines = lines.dropna(subset=["epi_thr", "high_thr"])
+    return round(float((lines["high_thr"] / lines["epi_thr"]).median()), 3), len(lines)
 
 
 # ---------------------------------------------------------------- step 1: rolling validation
@@ -365,6 +373,149 @@ def experiment_d(df, nat, true_targets, fold_models, folds):
     return pd.DataFrame(rows), pd.concat(fallback_rows, ignore_index=True)
 
 
+# ---------------------------------------------------------------- D2: provisional lines (Phase 2)
+
+D2_HISTORY = [1, 2]
+D2_CASES = ["Provisional own lines", "State lines (reference)", "Full own lines"]
+D2_STOP = -0.02          # stop if provisional is on average more than 0.02 macro-F1 below the state-line reference
+
+
+def d2_lines(hosp, state_lines, k):
+    """For each hospital and test season: provisional own lines from the last k usable seasons, and the
+    state's lines (reference only; the product does NOT use state lines for hospitals)."""
+    all_seasons = sorted(hosp["season"].unique())
+    rows = []
+    for st, d in hosp.groupby("state"):
+        for s in C.FINAL_TEST:
+            window = d[d["season"].isin(usable_window(all_seasons, s, k))]
+            epi, high, reason, nq = provisional_lines(window, window["nonflu"], s, P)
+            sl = state_lines.get((st, s), (np.nan, np.nan))
+            rows.append({"state": st, "season": s, "prov_epi": epi, "prov_high": high, "quiet_weeks": nq,
+                         "prov_available": pd.notna(epi), "state_epi": sl[0], "state_high": sl[1]})
+    return pd.DataFrame(rows)
+
+
+def frame_with_test_lines(full, lines, epi_col, high_col, nat, true_targets):
+    """The thinned hospital frame with the TEST seasons' lines replaced, then bands/features rebuilt."""
+    fr = full.drop(columns=[c for c in full.columns if c.startswith(("target_", "snaive_", "true_target_"))])
+    fr = fr.merge(lines[["state", "season", epi_col, high_col]], on=["state", "season"], how="left")
+    test_rows = fr["season"].isin(C.FINAL_TEST)
+    fr.loc[test_rows, "epi_thr"] = fr.loc[test_rows, epi_col]
+    fr.loc[test_rows, "high_thr"] = fr.loc[test_rows, high_col]
+    return finish_hospital_frame(fr.drop(columns=[epi_col, high_col]), nat, true_targets)
+
+
+def experiment_d2(df, nat, true_targets, fold_models, folds):
+    """Like D (thinned hospitals, 1,000 visits/week, levels x0.7/x1.0/x1.5, 5 seeds), for 1 and 2 seasons of
+    history: provisional own lines vs the old state-line fallback vs full own lines.
+    Truth = the band under the hospital's own full-history lines. Same rows for every case: hospital-seasons
+    where provisional lines can't be made (fewer than 12 quiet weeks) are left out of all cases and counted."""
+    state_lines = {(r.state, r.season): (r.epi_thr, r.high_thr)
+                   for r in df[["state", "season", "epi_thr", "high_thr"]].drop_duplicates().itertuples()}
+    rows, avail = [], []
+    for scale in SCALES:
+        for seed in SEEDS:
+            full = simulate(df, nat, true_targets, D_SIZE, seed, scale)
+            truth = full[["state", "yw"] + [f"target_h{h}" for h in C.HORIZONS]].rename(
+                columns={f"target_h{h}": f"truth_h{h}" for h in C.HORIZONS})
+            for k in D2_HISTORY:
+                kl = d2_lines(full, state_lines, k)
+                avail.append(kl.assign(k=k, scale=scale, seed=seed))
+                ok = set(zip(kl.loc[kl["prov_available"], "state"], kl.loc[kl["prov_available"], "season"]))
+                cases = {"Provisional own lines": frame_with_test_lines(full, kl, "prov_epi", "prov_high", nat, true_targets),
+                         "State lines (reference)": frame_with_test_lines(full, kl, "state_epi", "state_high", nat, true_targets),
+                         "Full own lines": full}
+                for h in C.HORIZONS:
+                    preds = {}
+                    for name, fr in cases.items():
+                        fr = fr.drop(columns=[c for c in fr.columns if c.startswith("truth_")]).merge(
+                            truth, on=["state", "yw"], how="left")
+                        p = predict_held_out(fr, fold_models, folds, h, f"truth_h{h}")
+                        preds[name] = p[[key in ok for key in zip(p["state"], p["season"])]]
+                    common = set.intersection(*[set(zip(p["state"], p["yw"])) for p in preds.values()])
+                    for name, p in preds.items():
+                        p = p[[key in common for key in zip(p["state"], p["yw"])]]
+                        rows.append({"history": k, "scale": scale, "seed": seed, "horizon": h, "lines": name,
+                                     **score_detailed(p[f"truth_h{h}"], p["pred"], p["label"])})
+            log(f"D2 scale={scale} seed={seed} done")
+    return pd.DataFrame(rows), pd.concat(avail, ignore_index=True)
+
+
+def d2_verdict(d2):
+    """Average (over the 6 cells: 3 levels x 2 horizons) of provisional minus state-line macro-F1, per history."""
+    m = d2.groupby(["history", "scale", "horizon", "lines"])["macro_F1"].mean().unstack("lines")
+    diff = (m["Provisional own lines"] - m["State lines (reference)"]).groupby("history").mean()
+    return {int(k): (round(float(v), 3), bool(v < D2_STOP)) for k, v in diff.items()}
+
+
+def d2_matched_note(d2):
+    """The average hides where the gain comes from: say what happens at the MATCHING level (x1.0)."""
+    m = d2.groupby(["history", "scale", "horizon", "lines"])["macro_F1"].mean().unstack("lines")
+    diff = m["Provisional own lines"] - m["State lines (reference)"]
+    at1 = diff.xs(1.0, level="scale")
+    away = diff[diff.index.get_level_values("scale") != 1.0]
+    return ("when the hospital's level matches its state (x1.0), provisional lines score LOWER than state lines ("
+            + "; ".join(f"{k} season(s): {at1[(k, 1)]:+.3f} at 1 week, {at1[(k, 2)]:+.3f} at 2 weeks"
+                        for k in sorted(at1.index.get_level_values(0).unique()))
+            + f"). The average gain comes from mismatched levels (range {away.min():+.3f} to {away.max():+.3f}), "
+            "where state lines either miss most High weeks (x0.7) or raise many false High alarms (x1.5). "
+            "Provisional lines are steadier across levels, not better at the matching level; "
+            "full own lines (3+ seasons) beat both.")
+
+
+def d2_table(d2):
+    """Every cell: history x level x horizon, the three line choices side by side."""
+    g = d2.groupby(["history", "scale", "horizon", "lines"]).agg(
+        f1=("macro_F1", "mean"), sd=("macro_F1", "std"), hr=("High_recall", "mean"),
+        fa=("false_alarms", "sum")).reset_index()
+    g["fa"] = g["fa"] / len(SEEDS)
+    rows = []
+    for (k, sc, h), c in g.groupby(["history", "scale", "horizon"]):
+        c = c.set_index("lines")
+        prov, ref, full = (c.loc[n] for n in D2_CASES)
+        rows.append({"h": h, "history": f"{k} season(s)", "level": sc,
+                     "macro-F1 provisional": pm(prov.f1, prov.sd), "macro-F1 state lines (ref)": pm(ref.f1, ref.sd),
+                     "macro-F1 full own lines": pm(full.f1, full.sd), "provisional − state": f"{prov.f1 - ref.f1:+.3f}",
+                     "High recall prov / state": f"{prov.hr:.3f} / {ref.hr:.3f}",
+                     "false High alarms prov / state": f"{prov.fa:.0f} / {ref.fa:.0f}"})
+    return pd.DataFrame(rows).sort_values(["history", "h", "level"])
+
+
+def run_d2():
+    """`python run.py phase1 --d2`: rebuild the B fold models (deployed family and settings from the model card),
+    run D2, store the typical line gap and D2 results in the model card, regenerate the report."""
+    log("D2: building the state dataset and the leave-states-out fold models...")
+    df, nat, frame = build_state_frame()
+    data, excluded = modelling_rows(frame)
+    card_path = C.MODEL_DIR / P.name / "model_card.json"
+    card = json.loads(card_path.read_text())
+    family = card["model"]
+    best = {h: {family: card["hyperparameters"][f"h{h}"]} for h in C.HORIZONS}
+    folds = state_folds(data["state"].unique())
+    _, fold_models = experiment_b(data, best, family, folds)
+    true_targets = frame[["state", "yw"] + [f"target_h{h}" for h in C.HORIZONS]].rename(
+        columns={f"target_h{h}": f"true_target_h{h}" for h in C.HORIZONS})
+    gap, n = typical_line_gap(frame, excluded)
+    if abs(gap - P.typical_line_gap) > 0.0005:
+        raise SystemExit(f"Typical line gap in the data is {gap}, but the FLU profile says {P.typical_line_gap}.")
+    log(f"D2: typical line gap = {gap} (median over {n} state-seasons); running 2 histories x 3 levels x 5 seeds...")
+    d2, avail = experiment_d2(df, nat, true_targets, fold_models, folds)
+    d2.to_csv(C.PHASE1_DIR / "d2_provisional_lines.csv", index=False)
+    avail.to_csv(C.PHASE1_DIR / "d2_lines.csv", index=False)
+    verdict = d2_verdict(d2)
+    card["typical_line_gap"] = {"value": gap, "state_seasons": n,
+                                "definition": "median high_thr / epi_thr over state-seasons with both lines, "
+                                              "modelling seasons (no 2020-21, no current season)"}
+    card["metrics"]["D2_provisional_lines"] = {
+        "table": d2_table(d2).to_dict(orient="records"),
+        "mean_provisional_minus_state_lines": {f"{k} season(s)": v[0] for k, v in verdict.items()}}
+    card_path.write_text(json.dumps(card, indent=2, default=str))
+    report_only()
+    for k, (v, bad) in verdict.items():
+        log(f"D2 {k} season(s): provisional - state lines = {v:+.3f} macro-F1 (6-cell mean){'  -> CLEARLY WORSE' if bad else ''}")
+    return d2, verdict
+
+
 # ---------------------------------------------------------------- 6: final model
 
 def train_final(data, best, family, excluded, card_metrics, original_family=None, selection=None):
@@ -558,6 +709,29 @@ def write_report(ctx):
         L += [md_table(summarise_folds(d, ["horizon", "history", "scale", "model"]).rename(
             columns={"horizon": "h", "scale": "level"})), ""]
 
+    if "d2" in ctx:
+        d2, av = ctx["d2"], ctx["d2_avail"]
+        v = d2_verdict(d2)
+        L += ["## D2. Provisional lines for short histories (Phase 2)", "",
+              "*Can a hospital with only 1-2 seasons use estimated (\"provisional\") lines of its own?* Same "
+              f"setup as D (thinned held-out states, {D_SIZE:,} visits/week, 5 seeds, the right answer is the band "
+              "under the hospital's own full-history lines). Provisional epidemic line = mean + 2 SD of **all** the "
+              "hospital's quiet weeks in the last 1 or 2 usable seasons (at least "
+              f"{P.provisional_min_quiet_weeks}); provisional High line = epidemic line × {P.typical_line_gap} "
+              "(the median High/epidemic ratio over all state-seasons in the training data), at least 1.25×. "
+              "The **state lines** column is a reference only: the product does not use state data for hospitals.", "",
+              "Share of hospital-seasons where provisional lines could be made: " +
+              "; ".join(f"{k} season(s): {100 * g['prov_available'].mean():.0f}%" for k, g in av.groupby("k")) +
+              " (the others would show *Not enough history yet* and are left out of every column).", "",
+              md_table(d2_table(d2)), "",
+              "**Verdict:** " + "; ".join(
+                  f"with {k} season(s), provisional lines score {m:+.3f} macro-F1 vs the state-line reference on "
+                  f"average over the 6 cells{' — CLEARLY WORSE (stop rule: below ' + str(D2_STOP) + ')' if bad else ''}"
+                  for k, (m, bad) in v.items()) + ". " +
+              ("They are not clearly worse, and unlike state lines they need no knowledge of the hospital's region."
+               if not any(b for _, b in v.values()) else "Phase 2 stops here, as agreed."), "",
+              "*Read with care:* " + d2_matched_note(d2), ""]
+
     L += ["## Caveats", ""] + [f"- {c}" for c in caveats(ctx)] + [""]
     if ctx.get("stopped"):
         L += ["## STOPPED", "", ctx["stopped"], ""]
@@ -676,6 +850,8 @@ def report_only():
         d = pd.read_csv(out / "d_short_history.csv", dtype={"history": str})
         ctx.update(c=pd.read_csv(out / "c_small_hospital.csv"), d=d,
                    fallback=pd.read_csv(out / "d_fallback_lines.csv"))
+    if (out / "d2_provisional_lines.csv").exists():
+        ctx.update(d2=pd.read_csv(out / "d2_provisional_lines.csv"), d2_avail=pd.read_csv(out / "d2_lines.csv"))
     ctx["summary"] = build_summary(ctx)
     if "recommendation" in ctx:
         card["metrics"]["recommended_minimum_history"] = ctx["recommendation"]
@@ -761,4 +937,9 @@ def main(quick=False):
 
 if __name__ == "__main__":
     import sys
-    report_only() if "--report" in sys.argv else main(quick="--quick" in sys.argv)
+    if "--report" in sys.argv:
+        report_only()
+    elif "--d2" in sys.argv:
+        run_d2()
+    else:
+        main(quick="--quick" in sys.argv)

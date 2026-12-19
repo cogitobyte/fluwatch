@@ -40,6 +40,10 @@ class DiseaseProfile:
     min_peaks: int                      # need at least this many past peaks for the High line
     safety_factor: float                # High line >= safety_factor x epidemic line
 
+    # ----- provisional lines (a hospital with too little history for the full rule; Phase 2) -----
+    provisional_min_quiet_weeks: int = 12   # relaxed from min_quiet_weeks
+    typical_line_gap: float = 2.0           # High = E x this; median high_thr / epi_thr in the training data
+
     # ----- forecasting -----
     horizons: tuple = (1, 2)            # weeks ahead
     context_features: tuple = ()        # national signals added to every location's features
@@ -67,6 +71,11 @@ FLU = DiseaseProfile(
     high_percentile=0.40,
     min_peaks=3,
     safety_factor=1.25,
+
+    provisional_min_quiet_weeks=12,
+    # Median of high_thr / epi_thr over all 644 state-seasons with both lines, seasons 2013-14 to 2025-26
+    # (computed by phase1.typical_line_gap; a test checks this number still matches the data).
+    typical_line_gap=2.024,
 
     horizons=(1, 2),
     context_features=("nat_ili", "nat_ili_diff1", "nat_pct_pos", "nat_pct_pos_diff1"),

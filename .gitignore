@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .claude/settings.local.json
+data/hospitals/
+data/raw/national_cache*

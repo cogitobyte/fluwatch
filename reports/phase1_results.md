@@ -184,6 +184,31 @@ Share of hospital-seasons that fell back to state lines: 1 season(s): 100%; 2 se
 | 2 | full | 1.5 | Location-free | 0.739 ± 0.006 | 0.784 ± 0.021 | 0.928 | 0.665 | 0.625 | 135 / 219 | 320 |
 | 2 | full | 1.5 | Persistence | 0.680 ± 0.005 | 0.505 ± 0.009 | 0.926 | 0.609 | 0.505 | 0 / 219 | 219 |
 
+## D2. Provisional lines for short histories (Phase 2)
+
+*Can a hospital with only 1-2 seasons use estimated ("provisional") lines of its own?* Same setup as D (thinned held-out states, 1,000 visits/week, 5 seeds, the right answer is the band under the hospital's own full-history lines). Provisional epidemic line = mean + 2 SD of **all** the hospital's quiet weeks in the last 1 or 2 usable seasons (at least 12); provisional High line = epidemic line × 2.024 (the median High/epidemic ratio over all state-seasons in the training data), at least 1.25×. The **state lines** column is a reference only: the product does not use state data for hospitals.
+
+Share of hospital-seasons where provisional lines could be made: 1 season(s): 98%; 2 season(s): 98% (the others would show *Not enough history yet* and are left out of every column).
+
+| h | history | level | macro-F1 provisional | macro-F1 state lines (ref) | macro-F1 full own lines | provisional − state | High recall prov / state | false High alarms prov / state |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1 season(s) | 0.7 | 0.705 ± 0.012 | 0.710 ± 0.008 | 0.744 ± 0.009 | -0.005 | 0.621 / 0.418 | 216 / 44 |
+| 1 | 1 season(s) | 1.0 | 0.718 ± 0.005 | 0.755 ± 0.004 | 0.773 ± 0.007 | -0.036 | 0.632 / 0.822 | 222 / 265 |
+| 1 | 1 season(s) | 1.5 | 0.734 ± 0.007 | 0.548 ± 0.004 | 0.797 ± 0.003 | +0.186 | 0.663 / 0.984 | 229 / 999 |
+| 2 | 1 season(s) | 0.7 | 0.671 ± 0.004 | 0.704 ± 0.007 | 0.701 ± 0.008 | -0.033 | 0.617 / 0.493 | 304 / 135 |
+| 2 | 1 season(s) | 1.0 | 0.683 ± 0.005 | 0.704 ± 0.006 | 0.724 ± 0.004 | -0.021 | 0.635 / 0.805 | 314 / 408 |
+| 2 | 1 season(s) | 1.5 | 0.698 ± 0.003 | 0.539 ± 0.003 | 0.739 ± 0.006 | +0.160 | 0.670 / 0.969 | 320 / 1054 |
+| 1 | 2 season(s) | 0.7 | 0.725 ± 0.012 | 0.710 ± 0.008 | 0.744 ± 0.009 | +0.014 | 0.620 / 0.418 | 177 / 44 |
+| 1 | 2 season(s) | 1.0 | 0.738 ± 0.003 | 0.755 ± 0.004 | 0.773 ± 0.007 | -0.017 | 0.632 / 0.822 | 184 / 265 |
+| 1 | 2 season(s) | 1.5 | 0.757 ± 0.004 | 0.548 ± 0.004 | 0.797 ± 0.003 | +0.209 | 0.656 / 0.984 | 186 / 999 |
+| 2 | 2 season(s) | 0.7 | 0.690 ± 0.003 | 0.704 ± 0.007 | 0.701 ± 0.008 | -0.014 | 0.615 / 0.493 | 259 / 135 |
+| 2 | 2 season(s) | 1.0 | 0.704 ± 0.007 | 0.704 ± 0.006 | 0.724 ± 0.004 | -0.000 | 0.637 / 0.805 | 267 / 408 |
+| 2 | 2 season(s) | 1.5 | 0.718 ± 0.003 | 0.539 ± 0.003 | 0.739 ± 0.006 | +0.179 | 0.660 / 0.969 | 268 / 1054 |
+
+**Verdict:** with 1 season(s), provisional lines score +0.042 macro-F1 vs the state-line reference on average over the 6 cells; with 2 season(s), provisional lines score +0.062 macro-F1 vs the state-line reference on average over the 6 cells. They are not clearly worse, and unlike state lines they need no knowledge of the hospital's region.
+
+*Read with care:* when the hospital's level matches its state (x1.0), provisional lines score LOWER than state lines (1 season(s): -0.036 at 1 week, -0.021 at 2 weeks; 2 season(s): -0.017 at 1 week, -0.000 at 2 weeks). The average gain comes from mismatched levels (range -0.033 to +0.209), where state lines either miss most High weeks (x0.7) or raise many false High alarms (x1.5). Provisional lines are steadier across levels, not better at the matching level; full own lines (3+ seasons) beat both.
+
 ## Caveats
 
 - Tests C and D use **simulated** hospitals (real state counts thinned by binomial sampling), not real hospital data. Real hospitals may differ in ways thinning doesn't capture (case mix, reporting gaps).

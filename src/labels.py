@@ -75,6 +75,30 @@ def compute_lines(series_df, quiet_flags, profile=FLU, seasons=None):
     return pd.DataFrame(rows)
 
 
+def provisional_lines(series_df, quiet_flags, s, profile=FLU):
+    """PROVISIONAL lines for season s, for a location with too little history for the full rule.
+
+    Epidemic line E = mean + 2 SD of the signal over ALL the location's quiet weeks from seasons before s
+                      (same quiet-week definition and exclusions as the full rule; at least 12 weeks
+                      instead of 20, and no "3 seasons" requirement).
+    High line     H = E x the typical line gap (median High/epidemic ratio in the training data),
+                      and at least 1.25 x E. The location's own 1-2 peaks are NOT used (too few to trust).
+
+    Returns (epi, high, reason, n_quiet_weeks).
+    """
+    quiet = pd.Series(quiet_flags, index=series_df.index).fillna(False).astype(bool)
+    cs, w_from, w_to = profile.quiet_exclude_weeks
+    excluded_weeks = (series_df["season"] == cs) & series_df["week"].between(w_from, w_to)
+    usable = (series_df["season"] < s) & ~series_df["season"].isin(profile.epi_exclude)
+    values = series_df[usable & quiet & ~excluded_weeks]["signal"].dropna()
+    if len(values) < profile.provisional_min_quiet_weeks:
+        return np.nan, np.nan, (f"only {len(values)} quiet weeks before this season "
+                                f"(need {profile.provisional_min_quiet_weeks})"), len(values)
+    epi = values.mean() + profile.epi_sd * values.std()
+    high = max(epi * profile.typical_line_gap, profile.safety_factor * epi)
+    return epi, high, None, len(values)
+
+
 def thresholds_for(d, s, profile=FLU):
     """Old interface (state rows with 'ili' and 'nonflu' columns), kept for the notebook and tests."""
     series = d.assign(signal=d["ili"])

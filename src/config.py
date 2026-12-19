@@ -17,6 +17,24 @@ ILI_FILE = RAW_DIR / "ILINet.csv"
 LAB_OLD_FILE = RAW_DIR / "ICL_NREVSS_Combined_prior_to_2015_16.csv"
 LAB_NEW_FILE = RAW_DIR / "ICL_NREVSS_Clinical_Labs.csv"
 
+# ---------- country-level (national) data for hospitals: src/national.py ----------
+NATIONAL_FILE = PROCESSED_DIR / "national.csv"                 # bundled weekly country-level signal
+NATIONAL_CACHE = RAW_DIR / "national_cache.csv"                # fetched weeks, derived country-level rows
+NATIONAL_CACHE_LOCATIONS = RAW_DIR / "national_cache_locations.csv"   # fetched per-location ILINet rows
+NATIONAL_CACHE_LAB = RAW_DIR / "national_cache_lab.csv"        # fetched national clinical-lab rows
+NATIONAL_CACHE_META = RAW_DIR / "national_cache_meta.json"     # when we last tried to fetch
+# CMU Delphi Epidata. These are LEGACY endpoints being phased out (V5 replacements: fluview_ilinet,
+# fluview_resp_lab_clinical). All fetching lives in src/national.py, so only these lines need changing.
+DELPHI_BASE_URL = "https://api.delphi.cmu.edu/epidata/"
+DELPHI_ILINET = "fluview"
+DELPHI_CLINICAL_LAB = "fluview_clinical"
+DELPHI_RETRY_HOURS = 6                                          # don't re-ask for weeks that weren't published yet
+
+# ---------- hospitals (Phase 2) ----------
+HOSPITALS_DIR = ROOT / "data" / "hospitals"                    # one folder per hospital workspace (git-ignored)
+DEMO_DIR = ROOT / "data" / "demo"
+TEMPLATES_DIR = ROOT / "data" / "templates"
+
 # ---------- labelling rule ----------
 # The rule now lives in the disease profile (src/profiles.py) so that a new disease only needs a
 # new profile. These names are kept so older code (train.py, predict.py, the app) still works.

@@ -44,15 +44,23 @@ def load_national_lab(old_path=C.LAB_OLD_FILE, new_path=C.LAB_NEW_FILE):
     nat["nat_pct_pos"] = 100 * nat["positives"] / nat["tests"]
     nat = nat.sort_values(["year", "week"]).reset_index(drop=True)
 
-    # non-flu week: < 2% of that season's positives, in runs of 2+ weeks (CDC-style).
-    # Both numbers come from the disease profile.
-    season_total = nat.groupby("season")["positives"].transform("sum")
-    nat["low_flu"] = nat["positives"] < C.PROFILE.nonflu_share * season_total
-    # give every unbroken run of equal low_flu values (inside one season) an id, then measure its length
-    new_run = (nat["low_flu"] != nat["low_flu"].shift()) | (nat["season"] != nat["season"].shift())
-    run_len = nat.groupby(new_run.cumsum())["low_flu"].transform("size")
-    nat["nonflu"] = nat["low_flu"] & (run_len >= C.PROFILE.min_quiet_run)
+    nat["nonflu"] = flag_quiet_weeks(nat)
     return nat[["year", "week", "nonflu", "nat_pct_pos"]]
+
+
+def flag_quiet_weeks(nat, profile=C.PROFILE):
+    """Quiet ("non-flu") weeks from NATIONAL lab counts, the CDC-style rule from the disease profile:
+    a week with < 2% of its season's flu-positive tests, in a run of 2+ such weeks.
+
+    nat: one row per week, sorted in time, with columns season and positives.
+    Shared by the state pipeline and src/national.py (hospitals), so both use the same definition.
+    """
+    season_total = nat.groupby("season")["positives"].transform("sum")
+    low_flu = nat["positives"] < profile.nonflu_share * season_total
+    # give every unbroken run of equal low_flu values (inside one season) an id, then measure its length
+    new_run = (low_flu != low_flu.shift()) | (nat["season"] != nat["season"].shift())
+    run_len = low_flu.groupby(new_run.cumsum()).transform("size")
+    return low_flu & (run_len >= profile.min_quiet_run)
 
 
 def load_all():
