@@ -23,6 +23,11 @@ Predicting 2 weeks ahead matters because CDC publishes each week's data about a 
 
 ## 🏆 Key Results
 
+> 🗂️ **Legacy state model.** The results in this section are for the original **state model**
+> (`models/model_h1.joblib`, `model_h2.joblib`), which uses the state one-hot and absolute %ILI levels.
+> It is kept, and the dashboard still uses it until Phase 2. The new **location-free model** is described in
+> [Location-free model](#-location-free-model-phase-1).
+
 Final locked test on **2023-24 to 2025-26** (3 unseen seasons, about 8,000 state-weeks), run once with no tuning afterwards.
 
 **1 week ahead**
@@ -60,6 +65,7 @@ python run.py --quick    # same, but skips the slow season-by-season validation
 python run.py predict    # weekly use: new predictions with the saved model, no retraining
 python run.py test       # leakage tests only
 python run.py app        # open the dashboard in your browser (no training)
+python run.py phase1     # Phase 1: location-free model + experiments A-D (10-20 min; --quick skips C and D)
 ```
 
 **🔄 Weekly update:** download fresh files from the [CDC FluView portal](https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html) (ILINet + ICL/NREVSS, state level, all seasons), put them in `data/raw/`, and run `python run.py predict`. Retrain once per season with `python run.py`.
@@ -76,15 +82,22 @@ flu-surveillance-sandbox/
 │   ├── raw/                # CDC ILINet + ICL/NREVSS lab files (downloaded 12 Nov 2026)
 │   └── processed/          # labelled data, validation results, test predictions, latest predictions
 ├── src/                    # the pipeline, one file per step
-│   ├── config.py           #   ALL settings live here
+│   ├── config.py           #   paths + settings (the labelling rule is read from profiles.py)
+│   ├── profiles.py         #   disease profiles: every flu-specific choice (Phase 1)
 │   ├── load.py             #   1. load, clean, data-quality audit
 │   ├── labels.py           #   2. epidemic line + High line -> Low/Medium/High
 │   ├── features.py         #   3. leakage-safe features + 1- and 2-week targets
 │   ├── models.py           #      the 3 models + scoring
 │   ├── train.py            #   4. baselines, rolling validation, final test, save model
-│   └── predict.py          #   5. latest alerts with probability of High + a "why" sentence
-├── models/                 # model_h1.joblib, model_h2.joblib, model_card.json
-├── tests/test_leakage.py   # leakage tests A and B
+│   ├── predict.py          #   5. latest alerts with probability of High + a "why" sentence
+│   ├── features_relative.py#   Phase 1: location-free features (signal vs own lines)
+│   ├── simulate.py         #   Phase 1: thin_to_hospital (simulated hospital from state counts)
+│   └── phase1.py           #   Phase 1: experiments A-D, report, final location-free model
+├── models/
+│   ├── flu/                # location-free model (Phase 1): model_h1/h2.joblib + model_card.json
+│   └── model_h1.joblib ... # LEGACY state model (still used by the dashboard until Phase 2)
+├── reports/phase1_results.md   # Phase 1 tables A-D + plain-English summary (auto-generated)
+├── tests/test_leakage.py   # leakage tests A-D
 ├── notebooks/
 │   └── epidemic_research.ipynb   # research notebook: the evidence behind every design choice
 ├── app/                    # FluWatch Streamlit dashboard
@@ -137,10 +150,12 @@ Every feature uses **this week or earlier**.
 
 ### 4. Leakage tests 🔒
 
-- **Test A:** make the next 3 weeks 10× bigger. This week's features must not change.
-- **Test B:** delete season *s* and everything after it. Season *s*'s lines must not change.
+- **Test A:** make the next 3 weeks 10× bigger. This week's features must not change (old and location-free features).
+- **Test B:** delete season *s* and everything after it. Season *s*'s lines must not change (states and a simulated hospital).
+- **Test C:** in leave-states-out, no row from a held-out state is in that fold's training data.
+- **Test D:** the location-free feature matrix has no state identifiers and no absolute %ILI columns.
 
-Both pass, and they run automatically with `python run.py`.
+All pass, and they run automatically with `python run.py`, `python run.py test` and `python run.py phase1`.
 
 ### 5. Evaluation strategy
 
@@ -186,6 +201,45 @@ Average over the 6 mock-exam seasons, 1 week ahead:
 - Most false alerts happen **at the peak**: the model expects High to continue, but the season turns down. The rest come from a rising trend that stops just below the High line.
 - Most missed alerts are **sudden jumps** into High that the recent trend did not signal.
 - Many errors are **borderline**: %ILI within 15% of the High line.
+
+---
+
+## 🧭 Location-free model (Phase 1)
+
+**Why:** the product is moving towards a **hospital uploading its own weekly counts** (flu-like visits and total
+visits). The state model can't help such a hospital, because it relies on knowing *which state* it is looking at.
+The location-free model judges any location **against its own history**:
+
+```
+rel = this week's %ILI / this location's own epidemic line      (1.0 = exactly at its epidemic line)
+```
+
+- **Disease profile** (`src/profiles.py`): every flu-specific choice (signal formula, season start, quiet-week rule,
+  COVID exclusions, line settings, horizons, band names). A new disease = a new profile, not new code.
+- **One line function for everyone** (`compute_lines` in `src/labels.py`): states and hospitals share it.
+  The refactor was checked to give **bit-for-bit identical** lines and labels to the original code.
+- **21 features, none of them location-identifying:** `rel` and its 4 lags, `rel_high`, changes, growth,
+  rolling stats, `line_gap`, current band, time of year and the national picture. Leakage test D checks this list.
+- **Model:** random forest (chosen by rolling validation), saved as `models/flu/model_h1.joblib`, `model_h2.joblib`
+  and `models/flu/model_card.json`.
+
+| Question | Test | Answer (1 week ahead, macro-F1) |
+|---|---|---|
+| Does dropping location cost accuracy? | A: locked test, all states | No: **0.856** vs 0.855 for the state model (2 weeks: 0.789 vs 0.790) |
+| Does it work on unseen locations? | B: leave-states-out, 5 folds | Yes: **0.851 ± 0.030** vs 0.816 for persistence (2 weeks: 0.774 vs 0.699) |
+| What about a small hospital? | C: simulated hospitals | Accuracy drops with size: 0.821 (3,000 visits/week), 0.769 (1,000), 0.720 (500), still above persistence |
+| How much history is needed? | D: 1/2/3 seasons vs full | **3 usable seasons.** With fewer, the state's lines must be used, and accuracy collapses if the hospital's %ILI level differs from its state's (0.564 at ×1.5) |
+
+> ⚠️ Tests C and D use **simulated** hospitals (real state counts thinned to hospital size), not real hospital data.
+
+```bash
+python run.py phase1            # leakage tests + experiments A-D + final model (about 25 min)
+python run.py phase1 --quick    # skips C and D
+python run.py phase1 --report   # rebuild the report from saved results (seconds)
+```
+
+Full tables and the plain-English summary: **[`reports/phase1_results.md`](reports/phase1_results.md)**.
+Raw results: `data/processed/phase1/`.
 
 ---
 

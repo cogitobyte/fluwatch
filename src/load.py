@@ -7,9 +7,9 @@ import pandas as pd
 from . import config as C
 
 
-def season_name(year, week):
+def season_name(year, week, start_week=C.PROFILE.season_start_week):
     """Week 40 onwards belongs to the season that starts that year, e.g. 2023 week 45 -> '2023-24'."""
-    start = np.where(week >= 40, year, year - 1)
+    start = np.where(week >= start_week, year, year - 1)
     return [f"{y}-{str(y + 1)[-2:]}" for y in start]
 
 
@@ -19,7 +19,8 @@ def load_ili(path=C.ILI_FILE):
     ili = ili.rename(columns={
         "REGION": "state", "YEAR": "year", "WEEK": "week",
         "%UNWEIGHTED ILI": "ili", "NUM. OF PROVIDERS": "providers", "TOTAL PATIENTS": "patients",
-    })[["state", "year", "week", "ili", "providers", "patients"]]
+        "ILITOTAL": "ili_visits",     # raw flu-like visit count: needed to simulate a hospital (Phase 1)
+    })[["state", "year", "week", "ili", "providers", "patients", "ili_visits"]]
     ili["season"] = season_name(ili["year"], ili["week"])
     ili["yw"] = ili["year"] * 100 + ili["week"]                     # sortable year-week
     ili["date"] = pd.to_datetime(ili["year"].astype(str) + "-01-01") + pd.to_timedelta((ili["week"] - 1) * 7, unit="D")
@@ -43,12 +44,14 @@ def load_national_lab(old_path=C.LAB_OLD_FILE, new_path=C.LAB_NEW_FILE):
     nat["nat_pct_pos"] = 100 * nat["positives"] / nat["tests"]
     nat = nat.sort_values(["year", "week"]).reset_index(drop=True)
 
-    # non-flu week: < 2% of that season's positives, in runs of 2+ weeks (CDC-style)
+    # non-flu week: < 2% of that season's positives, in runs of 2+ weeks (CDC-style).
+    # Both numbers come from the disease profile.
     season_total = nat.groupby("season")["positives"].transform("sum")
-    nat["low_flu"] = nat["positives"] < C.NONFLU_SHARE * season_total
-    prev_low = nat.groupby("season")["low_flu"].shift(1, fill_value=False)
-    next_low = nat.groupby("season")["low_flu"].shift(-1, fill_value=False)
-    nat["nonflu"] = nat["low_flu"] & (prev_low | next_low)
+    nat["low_flu"] = nat["positives"] < C.PROFILE.nonflu_share * season_total
+    # give every unbroken run of equal low_flu values (inside one season) an id, then measure its length
+    new_run = (nat["low_flu"] != nat["low_flu"].shift()) | (nat["season"] != nat["season"].shift())
+    run_len = nat.groupby(new_run.cumsum())["low_flu"].transform("size")
+    nat["nonflu"] = nat["low_flu"] & (run_len >= C.PROFILE.min_quiet_run)
     return nat[["year", "week", "nonflu", "nat_pct_pos"]]
 
 

@@ -5,6 +5,9 @@
   python run.py predict    -> only make new predictions with the saved model (weekly use)
   python run.py test       -> only the leakage tests
   python run.py app        -> open the dashboard (reads the CSVs above; no training)
+  python run.py phase1     -> Phase 1: location-free model, experiments A-D, report + models/flu/ (10-20 min)
+  python run.py phase1 --quick   -> same, but skips experiments C and D
+  python run.py phase1 --report  -> only rebuild reports/phase1_results.md from the saved results (seconds)
 """
 import asyncio
 import os
@@ -28,8 +31,9 @@ def run_app():
 def run_tests():
     from tests import test_leakage
     print("=== Leakage tests ===")
-    test_leakage.test_features_do_not_use_the_future(); print("Test A (features use only the past): PASS")
-    test_leakage.test_thresholds_use_past_seasons_only(); print("Test B (thresholds use only past seasons): PASS")
+    for name, test in test_leakage.ALL_TESTS:
+        test()
+        print(f"Test {name}: PASS")
 
 
 if __name__ == "__main__":
@@ -39,7 +43,15 @@ if __name__ == "__main__":
         sys.exit()
 
     from src import predict, train
-    if "test" in args:
+    if "phase1" in args and "--report" in args:
+        from src import phase1
+        phase1.report_only()
+    elif "phase1" in args:      # location-free model: leakage tests first, then the experiments
+        from src import phase1
+        run_tests()
+        print("\n=== Phase 1: location-free model ===")
+        phase1.main(quick="--quick" in args)
+    elif "test" in args:
         run_tests()
     elif "predict" in args:
         predict.main()

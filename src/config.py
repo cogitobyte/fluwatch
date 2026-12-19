@@ -10,27 +10,33 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "data" / "raw"
 PROCESSED_DIR = ROOT / "data" / "processed"
 MODEL_DIR = ROOT / "models"
+PHASE1_DIR = PROCESSED_DIR / "phase1"        # Phase 1 experiment results (location-free model)
+REPORTS_DIR = ROOT / "reports"
 
 ILI_FILE = RAW_DIR / "ILINet.csv"
 LAB_OLD_FILE = RAW_DIR / "ICL_NREVSS_Combined_prior_to_2015_16.csv"
 LAB_NEW_FILE = RAW_DIR / "ICL_NREVSS_Clinical_Labs.csv"
 
-# ---------- labelling rule (Cell 1 of the notebook) ----------
-NONFLU_SHARE = 0.02          # a "non-flu" week has < 2% of the season's flu-positive tests
-EPI_SEASONS = 3              # epidemic line uses the previous 3 usable seasons
-EPI_SD = 2                   # epidemic line = mean + 2 SD of non-flu weeks
-MIN_QUIET_WEEKS = 20         # need at least 20 quiet weeks to trust the epidemic line
-HIGH_SEASONS = 5             # High line uses the peaks of the previous 5 seasons
-HIGH_PERCENTILE = 0.40       # High = 40th percentile of the fitted (log) peak curve
-MIN_PEAKS = 3                # need at least 3 past peaks
-SAFETY_FACTOR = 1.25         # High line must be at least 1.25 x epidemic line
+# ---------- labelling rule ----------
+# The rule now lives in the disease profile (src/profiles.py) so that a new disease only needs a
+# new profile. These names are kept so older code (train.py, predict.py, the app) still works.
+from .profiles import FLU as PROFILE
 
-COVID_SEASON = "2020-21"                      # almost no flu: excluded from history
-EPI_EXCLUDE = ("2020-21", "2021-22")          # COVID-distorted baselines
-COVID_WEEKS = ("2019-20", 10, 39)             # Mar-Sep 2020 excluded from quiet weeks
+NONFLU_SHARE = PROFILE.nonflu_share          # a "non-flu" week has < 2% of the season's flu-positive tests
+EPI_SEASONS = PROFILE.epi_seasons            # epidemic line uses the previous 3 usable seasons
+EPI_SD = PROFILE.epi_sd                      # epidemic line = mean + 2 SD of non-flu weeks
+MIN_QUIET_WEEKS = PROFILE.min_quiet_weeks    # need at least 20 quiet weeks to trust the epidemic line
+HIGH_SEASONS = PROFILE.high_seasons          # High line uses the peaks of the previous 5 seasons
+HIGH_PERCENTILE = PROFILE.high_percentile    # High = 40th percentile of the fitted (log) peak curve
+MIN_PEAKS = PROFILE.min_peaks                # need at least 3 past peaks
+SAFETY_FACTOR = PROFILE.safety_factor        # High line must be at least 1.25 x epidemic line
+
+COVID_SEASON = PROFILE.peak_exclude[0]       # almost no flu: excluded from history
+EPI_EXCLUDE = PROFILE.epi_exclude            # COVID-distorted baselines
+COVID_WEEKS = PROFILE.quiet_exclude_weeks    # Mar-Sep 2020 excluded from quiet weeks
 
 # ---------- modelling ----------
-HORIZONS = [1, 2]                             # predict 1 and 2 weeks ahead
+HORIZONS = list(PROFILE.horizons)             # predict 1 and 2 weeks ahead
 EXCLUDE_FROM_MODELLING = ["2020-21"]          # plus the current, incomplete season (found automatically)
 ROLLING_SEASONS = ["2016-17", "2017-18", "2018-19", "2019-20", "2021-22", "2022-23"]
 FINAL_TEST = ["2023-24", "2024-25", "2025-26"]

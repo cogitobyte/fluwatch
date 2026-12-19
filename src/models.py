@@ -5,7 +5,7 @@ import numpy as np
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import f1_score, recall_score
+from sklearn.metrics import f1_score, precision_recall_fscore_support, recall_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -46,6 +46,17 @@ def score(y_true, y_pred, label_now):
         "turns_total": int(turn.sum()),
         "false_alarms": int(((y_pred == "High") & (y_true != "High")).sum()),
     }
+
+
+def score_detailed(y_true, y_pred, label_now):
+    """score() plus precision, recall and F1 for EACH band (Phase 1 reports these per alert class)."""
+    out = score(y_true, y_pred, label_now)
+    p, r, f, n = precision_recall_fscore_support(np.asarray(y_true), np.asarray(y_pred),
+                                                 labels=C.BANDS, zero_division=0)
+    for i, b in enumerate(C.BANDS):
+        out[f"P_{b}"], out[f"R_{b}"], out[f"F1_{b}"] = round(float(p[i]), 3), round(float(r[i]), 3), round(float(f[i]), 3)
+    out["n_rows"] = int(len(np.asarray(y_true)))
+    return out
 
 
 def train_rows(d, h, before_season):
