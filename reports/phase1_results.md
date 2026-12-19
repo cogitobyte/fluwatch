@@ -1,6 +1,6 @@
 # Phase 1 results: location-free model
 
-_Generated automatically by `python run.py phase1` on 2026-12-19. Do not edit by hand: re-run to refresh._
+_Generated automatically by `python run.py phase1` on 2026-12-20. Do not edit by hand: re-run to refresh._
 
 - Disease profile: **flu**. Locked test seasons: 2023-24, 2024-25, 2025-26. Rolling validation seasons: 2016-17, 2017-18, 2018-19, 2019-20, 2021-22, 2022-23.
 - Location-free features (21): `rel`, `rel_lag1`, `rel_lag2`, `rel_lag3`, `rel_lag4`, `rel_high`, `rel_diff1`, `rel_diff2`, `pct_change1`, `rel_roll3_mean`, `rel_roll3_max`, `rel_roll4_std`, `line_gap`, `label_now`, `week_of_season`, `woy_sin`, `woy_cos`, `nat_ili`, `nat_ili_diff1`, `nat_pct_pos`, `nat_pct_pos_diff1`.
@@ -8,17 +8,29 @@ _Generated automatically by `python run.py phase1` on 2026-12-19. Do not edit by
 
 ## Summary in plain English
 
-1. Removing location identity: on the locked test the location-free model scores macro-F1 0.856 (1 week) / 0.789 (2 weeks) against 0.855 / 0.790 for the current state model, a change of +0.001 / -0.001.
-2. On states it never saw (leave-states-out) it scores 0.851 / 0.774 against 0.816 / 0.699 for persistence (1 / 2 weeks), i.e. +0.035 / +0.075; it transfers to new locations.
-3. Noise from a small site: 1-week macro-F1 falls from 0.851 (whole state) to 0.821 at 3,000, 0.769 at 1,000, 0.720 at 500 visits/week (persistence: 0.789, 0.741, 0.695).
-4. History length (1,000 visits/week, 1 week ahead): with 1-2 seasons the rule can't make the hospital's own lines, so its state's lines are used; that scores 0.759 when the hospital's level matches its state but 0.690 at x0.7 and 0.564 at x1.5. With 3 seasons it gets its own lines (98% of the time) and scores 0.735 / 0.766 / 0.789 (x0.7 / x1.0 / x1.5), against 0.744 / 0.773 / 0.799 with full history.
-5. Own lines remove the level problem: the spread across levels shrinks from 0.194 (state lines) to 0.054 (3 own seasons); the small gap left follows the number of flu-like visits (fewer at x0.7, so noisier, as in test C).
+1. Removing location identity: on the locked test the location-free model scores macro-F1 0.857 (1 week) / 0.785 (2 weeks) against 0.855 / 0.790 for the current state model, a change of +0.002 / -0.005.
+2. On states it never saw (leave-states-out) it scores 0.855 / 0.769 against 0.816 / 0.699 for persistence (1 / 2 weeks), i.e. +0.039 / +0.070; it transfers to new locations.
+3. Noise from a small site: 1-week macro-F1 falls from 0.855 (whole state) to 0.815 at 3,000, 0.769 at 1,000, 0.725 at 500 visits/week (persistence: 0.789, 0.741, 0.695).
+4. History length (1,000 visits/week, 1 week ahead): with 1-2 seasons the rule can't make the hospital's own lines, so its state's lines are used; that scores 0.755 when the hospital's level matches its state but 0.710 at x0.7 and 0.548 at x1.5. With 3 seasons it gets its own lines (98% of the time) and scores 0.741 / 0.769 / 0.792 (x0.7 / x1.0 / x1.5), against 0.744 / 0.773 / 0.797 with full history.
+5. Own lines remove the level problem: the spread across levels shrinks from 0.207 (state lines) to 0.050 (3 own seasons); the small gap left follows the number of flu-like visits (fewer at x0.7, so noisier, as in test C).
 
 **Recommended minimum history for a hospital:** **3 usable season(s)** of weekly data (rule: the smallest history whose macro-F1 is within 0.02 of full history at every level, for both horizons). Fewer seasons rely on the state's lines and are only safe if the hospital's %ILI level matches its state's.
 
+## Model selection
+
+**Deployed model: location-free Gradient boosting.** Rule: among the model families whose rolling-validation 1-week macro-F1 is within 0.01 of the best, pick the one that catches the most jumps into High (rolling validation, 1 week ahead). The test seasons are not used.
+
+*Why the rule changed:* the original rule (best rolling macro-F1 averaged over both horizons) picked **Random forest**. We changed the rule after seeing that Random forest catches far fewer jumps into High, which is what an early-warning tool is for. The gap is visible on validation alone (94 / 363 vs 124 / 363 jumps caught), so the choice does not rely on the test set. Both models stay in the tables below (A shows every family); the first full run with the original choice is in git history and in `data/processed/phase1/archive_rf_selection/`.
+
+| model | macro_F1_h1 | jumps_h1 | macro_F1_h2 | jumps_h2 | mean macro-F1 (h1, h2) | within_0.01_of_best_h1 |
+|---|---|---|---|---|---|---|
+| Logistic regression | 0.823 | 156 / 363 | 0.754 | 211 / 551 | 0.7885 | False |
+| Random forest | 0.834 | 94 / 363 | 0.763 | 170 / 551 | 0.7985 | True |
+| Gradient boosting | 0.83 | 124 / 363 | 0.753 | 255 / 551 | 0.7915 | True |
+
 ## Hyperparameters (chosen by rolling validation)
 
-Each model's setting with the best mean macro-F1 over the 6 rolling seasons. The deployed family is the one with the best rolling macro-F1 averaged over both horizons: **Random forest**.
+Within each family, the setting with the best mean macro-F1 over the 6 rolling seasons, per horizon.
 
 | h | model | chosen setting | macro_F1 | High_recall | F1_High |
 |---|---|---|---|---|---|
@@ -75,12 +87,12 @@ Per-class precision (P), recall (R) and F1:
 
 | h | model | macro-F1 | High recall | F1 Low | F1 Medium | F1 High | jumps into High caught | false High alarms |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Location-free Random forest | 0.851 ± 0.030 | 0.822 ± 0.038 | 0.964 | 0.81 | 0.778 | 60 / 137 | 138 |
+| 1 | Location-free Gradient boosting | 0.855 ± 0.027 | 0.871 ± 0.025 | 0.958 | 0.804 | 0.804 | 86 / 137 | 141 |
 | 1 | Persistence | 0.816 ± 0.018 | 0.713 ± 0.047 | 0.961 | 0.775 | 0.713 | 0 / 137 | 137 |
-| 2 | Location-free Random forest | 0.774 ± 0.025 | 0.700 ± 0.064 | 0.952 | 0.735 | 0.635 | 101 / 232 | 243 |
+| 2 | Location-free Gradient boosting | 0.769 ± 0.028 | 0.811 ± 0.049 | 0.939 | 0.708 | 0.66 | 154 / 232 | 308 |
 | 2 | Persistence | 0.699 ± 0.018 | 0.512 ± 0.080 | 0.936 | 0.649 | 0.512 | 0 / 232 | 232 |
 
-Difference location-free minus persistence (macro-F1, mean ± SD across folds): h1: +0.035 ± 0.013; h2: +0.075 ± 0.011
+Difference location-free minus persistence (macro-F1, mean ± SD across folds): h1: +0.039 ± 0.012; h2: +0.070 ± 0.012
 
 Folds (held-out states):
 
@@ -96,21 +108,21 @@ Folds (held-out states):
 
 | h | visits / week | model | macro-F1 | High recall | F1 Low | F1 Medium | F1 High | jumps into High caught | false High alarms | macro-F1 vs true state band |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 500 | Location-free | 0.720 ± 0.017 | 0.654 ± 0.043 | 0.93 | 0.621 | 0.609 | 42 / 168 | 190 | 0.774 ± 0.021 |
+| 1 | 500 | Location-free | 0.725 ± 0.020 | 0.699 ± 0.043 | 0.925 | 0.625 | 0.626 | 61 / 168 | 207 | 0.785 ± 0.019 |
 | 1 | 500 | Persistence | 0.695 ± 0.019 | 0.568 ± 0.057 | 0.927 | 0.589 | 0.568 | 0 / 168 | 168 | 0.733 ± 0.017 |
-| 1 | 1000 | Location-free | 0.769 ± 0.028 | 0.731 ± 0.054 | 0.94 | 0.686 | 0.682 | 52 / 155 | 175 | 0.806 ± 0.025 |
+| 1 | 1000 | Location-free | 0.769 ± 0.028 | 0.769 ± 0.042 | 0.935 | 0.684 | 0.69 | 69 / 155 | 196 | 0.810 ± 0.025 |
 | 1 | 1000 | Persistence | 0.741 ± 0.025 | 0.633 ± 0.064 | 0.937 | 0.654 | 0.633 | 0 / 155 | 155 | 0.766 ± 0.020 |
-| 1 | 3000 | Location-free | 0.821 ± 0.024 | 0.789 ± 0.034 | 0.953 | 0.761 | 0.749 | 52 / 141 | 145 | 0.837 ± 0.019 |
+| 1 | 3000 | Location-free | 0.815 ± 0.026 | 0.824 ± 0.032 | 0.947 | 0.751 | 0.747 | 71 / 141 | 176 | 0.834 ± 0.024 |
 | 1 | 3000 | Persistence | 0.789 ± 0.017 | 0.688 ± 0.049 | 0.951 | 0.728 | 0.688 | 0 / 141 | 141 | 0.801 ± 0.016 |
-| 1 | state (no thinning) | Location-free | 0.851 ± 0.030 | 0.822 ± 0.038 | 0.964 | 0.81 | 0.778 | 60 / 137 | 138 |  |
+| 1 | state (no thinning) | Location-free | 0.855 ± 0.027 | 0.871 ± 0.025 | 0.958 | 0.804 | 0.804 | 86 / 137 | 141 |  |
 | 1 | state (no thinning) | Persistence | 0.816 ± 0.018 | 0.713 ± 0.047 | 0.961 | 0.775 | 0.713 | 0 / 137 | 137 |  |
-| 2 | 500 | Location-free | 0.680 ± 0.023 | 0.600 ± 0.082 | 0.923 | 0.588 | 0.527 | 76 / 219 | 260 | 0.728 ± 0.017 |
+| 2 | 500 | Location-free | 0.679 ± 0.022 | 0.695 ± 0.081 | 0.914 | 0.58 | 0.541 | 120 / 219 | 339 | 0.741 ± 0.019 |
 | 2 | 500 | Persistence | 0.622 ± 0.023 | 0.433 ± 0.084 | 0.913 | 0.52 | 0.433 | 0 / 219 | 219 | 0.654 ± 0.017 |
-| 2 | 1000 | Location-free | 0.718 ± 0.028 | 0.653 ± 0.069 | 0.934 | 0.648 | 0.574 | 88 / 222 | 265 | 0.751 ± 0.026 |
+| 2 | 1000 | Location-free | 0.720 ± 0.022 | 0.759 ± 0.062 | 0.924 | 0.635 | 0.599 | 136 / 222 | 328 | 0.757 ± 0.020 |
 | 2 | 1000 | Persistence | 0.656 ± 0.022 | 0.470 ± 0.085 | 0.921 | 0.577 | 0.47 | 0 / 222 | 222 | 0.676 ± 0.023 |
-| 2 | 3000 | Location-free | 0.758 ± 0.021 | 0.701 ± 0.066 | 0.944 | 0.704 | 0.625 | 101 / 224 | 247 | 0.773 ± 0.019 |
+| 2 | 3000 | Location-free | 0.756 ± 0.021 | 0.799 ± 0.055 | 0.932 | 0.685 | 0.65 | 147 / 224 | 300 | 0.770 ± 0.019 |
 | 2 | 3000 | Persistence | 0.687 ± 0.014 | 0.507 ± 0.063 | 0.931 | 0.623 | 0.507 | 0 / 224 | 224 | 0.696 ± 0.018 |
-| 2 | state (no thinning) | Location-free | 0.774 ± 0.025 | 0.700 ± 0.064 | 0.952 | 0.735 | 0.635 | 101 / 232 | 243 |  |
+| 2 | state (no thinning) | Location-free | 0.769 ± 0.028 | 0.811 ± 0.049 | 0.939 | 0.708 | 0.66 | 154 / 232 | 308 |  |
 | 2 | state (no thinning) | Persistence | 0.699 ± 0.018 | 0.512 ± 0.080 | 0.936 | 0.649 | 0.512 | 0 / 232 | 232 |  |
 
 ## D. Short-history test
@@ -123,51 +135,60 @@ Share of hospital-seasons that fell back to state lines: 1 season(s): 100%; 2 se
 
 | h | history | level | model | macro-F1 | High recall | F1 Low | F1 Medium | F1 High | jumps into High caught | false High alarms |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 season(s) | 0.7 | Location-free | 0.690 ± 0.009 | 0.384 ± 0.020 | 0.937 | 0.61 | 0.523 | 45 / 299 | 35 |
+| 1 | 1 season(s) | 0.7 | Location-free | 0.710 ± 0.008 | 0.418 ± 0.019 | 0.939 | 0.643 | 0.55 | 67 / 299 | 44 |
 | 1 | 1 season(s) | 0.7 | Persistence | 0.635 ± 0.008 | 0.295 ± 0.020 | 0.928 | 0.542 | 0.435 | 0 / 299 | 26 |
-| 1 | 2 season(s) | 0.7 | Location-free | 0.690 ± 0.009 | 0.384 ± 0.020 | 0.937 | 0.61 | 0.523 | 45 / 299 | 35 |
+| 1 | 2 season(s) | 0.7 | Location-free | 0.710 ± 0.008 | 0.418 ± 0.019 | 0.939 | 0.643 | 0.55 | 67 / 299 | 44 |
 | 1 | 2 season(s) | 0.7 | Persistence | 0.635 ± 0.008 | 0.295 ± 0.020 | 0.928 | 0.542 | 0.435 | 0 / 299 | 26 |
-| 1 | 3 season(s) | 0.7 | Location-free | 0.735 ± 0.010 | 0.555 ± 0.021 | 0.934 | 0.665 | 0.607 | 52 / 230 | 116 |
+| 1 | 3 season(s) | 0.7 | Location-free | 0.741 ± 0.008 | 0.606 ± 0.030 | 0.93 | 0.669 | 0.627 | 77 / 230 | 138 |
 | 1 | 3 season(s) | 0.7 | Persistence | 0.702 ± 0.009 | 0.458 ± 0.018 | 0.931 | 0.632 | 0.542 | 0 / 230 | 98 |
-| 1 | full | 0.7 | Location-free | 0.744 ± 0.007 | 0.693 ± 0.018 | 0.934 | 0.648 | 0.651 | 46 / 167 | 185 |
+| 1 | full | 0.7 | Location-free | 0.744 ± 0.009 | 0.728 ± 0.025 | 0.93 | 0.65 | 0.651 | 64 / 167 | 215 |
 | 1 | full | 0.7 | Persistence | 0.717 ± 0.006 | 0.605 ± 0.018 | 0.931 | 0.615 | 0.605 | 0 / 167 | 167 |
-| 2 | 1 season(s) | 0.7 | Location-free | 0.673 ± 0.006 | 0.392 ± 0.010 | 0.934 | 0.602 | 0.485 | 78 / 329 | 95 |
+| 2 | 1 season(s) | 0.7 | Location-free | 0.704 ± 0.007 | 0.493 ± 0.010 | 0.934 | 0.635 | 0.544 | 127 / 329 | 135 |
 | 2 | 1 season(s) | 0.7 | Persistence | 0.583 ± 0.008 | 0.225 ± 0.013 | 0.916 | 0.501 | 0.332 | 0 / 329 | 56 |
-| 2 | 2 season(s) | 0.7 | Location-free | 0.673 ± 0.006 | 0.392 ± 0.010 | 0.934 | 0.602 | 0.485 | 78 / 329 | 95 |
+| 2 | 2 season(s) | 0.7 | Location-free | 0.704 ± 0.007 | 0.493 ± 0.010 | 0.934 | 0.635 | 0.544 | 127 / 329 | 135 |
 | 2 | 2 season(s) | 0.7 | Persistence | 0.583 ± 0.008 | 0.225 ± 0.013 | 0.916 | 0.501 | 0.332 | 0 / 329 | 56 |
-| 2 | 3 season(s) | 0.7 | Location-free | 0.704 ± 0.007 | 0.540 ± 0.008 | 0.93 | 0.639 | 0.542 | 91 / 277 | 192 |
+| 2 | 3 season(s) | 0.7 | Location-free | 0.702 ± 0.007 | 0.611 ± 0.013 | 0.918 | 0.629 | 0.558 | 129 / 277 | 245 |
 | 2 | 3 season(s) | 0.7 | Persistence | 0.633 ± 0.010 | 0.347 ± 0.015 | 0.918 | 0.573 | 0.411 | 0 / 277 | 145 |
-| 2 | full | 0.7 | Location-free | 0.702 ± 0.007 | 0.636 ± 0.013 | 0.93 | 0.617 | 0.559 | 82 / 227 | 271 |
+| 2 | full | 0.7 | Location-free | 0.701 ± 0.008 | 0.734 ± 0.011 | 0.92 | 0.606 | 0.577 | 128 / 227 | 343 |
 | 2 | full | 0.7 | Persistence | 0.644 ± 0.004 | 0.465 ± 0.012 | 0.918 | 0.55 | 0.465 | 0 / 227 | 227 |
-| 1 | 1 season(s) | 1.0 | Location-free | 0.759 ± 0.007 | 0.790 ± 0.021 | 0.931 | 0.67 | 0.675 | 42 / 126 | 238 |
+| 1 | 1 season(s) | 1.0 | Location-free | 0.755 ± 0.004 | 0.822 ± 0.012 | 0.926 | 0.663 | 0.675 | 59 / 126 | 265 |
 | 1 | 1 season(s) | 1.0 | Persistence | 0.740 ± 0.009 | 0.709 ± 0.023 | 0.931 | 0.647 | 0.641 | 0 / 126 | 217 |
-| 1 | 2 season(s) | 1.0 | Location-free | 0.759 ± 0.007 | 0.790 ± 0.021 | 0.931 | 0.67 | 0.675 | 42 / 126 | 238 |
+| 1 | 2 season(s) | 1.0 | Location-free | 0.755 ± 0.004 | 0.822 ± 0.012 | 0.926 | 0.663 | 0.675 | 59 / 126 | 265 |
 | 1 | 2 season(s) | 1.0 | Persistence | 0.740 ± 0.009 | 0.709 ± 0.023 | 0.931 | 0.647 | 0.641 | 0 / 126 | 217 |
-| 1 | 3 season(s) | 1.0 | Location-free | 0.766 ± 0.005 | 0.606 ± 0.015 | 0.94 | 0.706 | 0.651 | 61 / 221 | 110 |
+| 1 | 3 season(s) | 1.0 | Location-free | 0.769 ± 0.006 | 0.646 ± 0.012 | 0.935 | 0.705 | 0.668 | 83 / 221 | 125 |
 | 1 | 3 season(s) | 1.0 | Persistence | 0.728 ± 0.007 | 0.487 ± 0.018 | 0.937 | 0.672 | 0.574 | 0 / 221 | 90 |
-| 1 | full | 1.0 | Location-free | 0.773 ± 0.007 | 0.737 ± 0.023 | 0.94 | 0.693 | 0.687 | 52 / 155 | 175 |
+| 1 | full | 1.0 | Location-free | 0.773 ± 0.007 | 0.772 ± 0.026 | 0.935 | 0.69 | 0.693 | 69 / 155 | 196 |
 | 1 | full | 1.0 | Persistence | 0.746 ± 0.008 | 0.641 ± 0.019 | 0.937 | 0.66 | 0.641 | 0 / 155 | 155 |
-| 2 | 1 season(s) | 1.0 | Location-free | 0.713 ± 0.004 | 0.715 ± 0.009 | 0.927 | 0.632 | 0.579 | 85 / 197 | 326 |
+| 2 | 1 season(s) | 1.0 | Location-free | 0.704 ± 0.006 | 0.805 ± 0.004 | 0.915 | 0.611 | 0.586 | 125 / 197 | 408 |
 | 2 | 1 season(s) | 1.0 | Persistence | 0.659 ± 0.004 | 0.544 ± 0.013 | 0.916 | 0.569 | 0.492 | 0 / 197 | 288 |
-| 2 | 2 season(s) | 1.0 | Location-free | 0.713 ± 0.004 | 0.715 ± 0.009 | 0.927 | 0.632 | 0.579 | 85 / 197 | 326 |
+| 2 | 2 season(s) | 1.0 | Location-free | 0.704 ± 0.006 | 0.805 ± 0.004 | 0.915 | 0.611 | 0.586 | 125 / 197 | 408 |
 | 2 | 2 season(s) | 1.0 | Persistence | 0.659 ± 0.004 | 0.544 ± 0.013 | 0.916 | 0.569 | 0.492 | 0 / 197 | 288 |
-| 2 | 3 season(s) | 1.0 | Location-free | 0.724 ± 0.007 | 0.562 ± 0.012 | 0.934 | 0.673 | 0.563 | 98 / 273 | 188 |
+| 2 | 3 season(s) | 1.0 | Location-free | 0.725 ± 0.003 | 0.647 ± 0.006 | 0.923 | 0.662 | 0.59 | 139 / 273 | 234 |
 | 2 | 3 season(s) | 1.0 | Persistence | 0.653 ± 0.006 | 0.367 ± 0.013 | 0.921 | 0.603 | 0.433 | 0 / 273 | 141 |
-| 2 | full | 1.0 | Location-free | 0.723 ± 0.006 | 0.663 ± 0.015 | 0.934 | 0.653 | 0.582 | 88 / 222 | 265 |
+| 2 | full | 1.0 | Location-free | 0.724 ± 0.004 | 0.766 ± 0.014 | 0.925 | 0.641 | 0.606 | 136 / 222 | 328 |
 | 2 | full | 1.0 | Persistence | 0.663 ± 0.004 | 0.484 ± 0.011 | 0.921 | 0.581 | 0.484 | 0 / 222 | 222 |
-| 1 | 1 season(s) | 1.5 | Location-free | 0.564 ± 0.004 | 0.980 ± 0.005 | 0.829 | 0.392 | 0.471 | 8 / 16 | 965 |
+| 1 | 1 season(s) | 1.5 | Location-free | 0.548 ± 0.004 | 0.984 ± 0.007 | 0.81 | 0.371 | 0.464 | 11 / 16 | 999 |
 | 1 | 1 season(s) | 1.5 | Persistence | 0.563 ± 0.002 | 0.965 ± 0.003 | 0.836 | 0.394 | 0.459 | 0 / 16 | 989 |
-| 1 | 2 season(s) | 1.5 | Location-free | 0.564 ± 0.004 | 0.980 ± 0.005 | 0.829 | 0.392 | 0.471 | 8 / 16 | 965 |
+| 1 | 2 season(s) | 1.5 | Location-free | 0.548 ± 0.004 | 0.984 ± 0.007 | 0.81 | 0.371 | 0.464 | 11 / 16 | 999 |
 | 1 | 2 season(s) | 1.5 | Persistence | 0.563 ± 0.002 | 0.965 ± 0.003 | 0.836 | 0.394 | 0.459 | 0 / 16 | 989 |
-| 1 | 3 season(s) | 1.5 | Location-free | 0.789 ± 0.006 | 0.619 ± 0.019 | 0.947 | 0.744 | 0.678 | 57 / 215 | 91 |
+| 1 | 3 season(s) | 1.5 | Location-free | 0.792 ± 0.006 | 0.667 ± 0.021 | 0.941 | 0.74 | 0.695 | 82 / 215 | 111 |
 | 1 | 3 season(s) | 1.5 | Persistence | 0.756 ± 0.006 | 0.514 ± 0.017 | 0.944 | 0.715 | 0.61 | 0 / 215 | 75 |
-| 1 | full | 1.5 | Location-free | 0.799 ± 0.007 | 0.761 ± 0.022 | 0.946 | 0.734 | 0.718 | 49 / 144 | 158 |
+| 1 | full | 1.5 | Location-free | 0.797 ± 0.003 | 0.794 ± 0.007 | 0.942 | 0.729 | 0.721 | 65 / 144 | 180 |
 | 1 | full | 1.5 | Persistence | 0.774 ± 0.004 | 0.673 ± 0.009 | 0.944 | 0.704 | 0.673 | 0 / 144 | 144 |
-| 2 | 1 season(s) | 1.5 | Location-free | 0.572 ± 0.004 | 0.950 ± 0.010 | 0.835 | 0.414 | 0.467 | 43 / 62 | 936 |
+| 2 | 1 season(s) | 1.5 | Location-free | 0.539 ± 0.003 | 0.969 ± 0.009 | 0.805 | 0.366 | 0.445 | 52 / 62 | 1054 |
 | 2 | 1 season(s) | 1.5 | Persistence | 0.540 ± 0.004 | 0.859 ± 0.008 | 0.828 | 0.383 | 0.409 | 0 / 62 | 1036 |
-| 2 | 2 season(s) | 1.5 | Location-free | 0.572 ± 0.004 | 0.950 ± 0.010 | 0.835 | 0.414 | 0.467 | 43 / 62 | 936 |
+| 2 | 2 season(s) | 1.5 | Location-free | 0.539 ± 0.003 | 0.969 ± 0.009 | 0.805 | 0.366 | 0.445 | 52 / 62 | 1054 |
 | 2 | 2 season(s) | 1.5 | Persistence | 0.540 ± 0.004 | 0.859 ± 0.008 | 0.828 | 0.383 | 0.409 | 0 / 62 | 1036 |
-| 2 | 3 season(s) | 1.5 | Location-free | 0.745 ± 0.004 | 0.584 ± 0.009 | 0.939 | 0.702 | 0.593 | 99 / 270 | 171 |
+| 2 | 3 season(s) | 1.5 | Location-free | 0.741 ± 0.006 | 0.657 ± 0.023 | 0.927 | 0.686 | 0.609 | 136 / 270 | 221 |
 | 2 | 3 season(s) | 1.5 | Persistence | 0.674 ± 0.007 | 0.389 ± 0.016 | 0.926 | 0.633 | 0.462 | 0 / 270 | 131 |
-| 2 | full | 1.5 | Location-free | 0.746 ± 0.005 | 0.692 ± 0.011 | 0.939 | 0.684 | 0.614 | 93 / 219 | 248 |
+| 2 | full | 1.5 | Location-free | 0.739 ± 0.006 | 0.784 ± 0.021 | 0.928 | 0.665 | 0.625 | 135 / 219 | 320 |
 | 2 | full | 1.5 | Persistence | 0.680 ± 0.005 | 0.505 ± 0.009 | 0.926 | 0.609 | 0.505 | 0 / 219 | 219 |
+
+## Caveats
+
+- Tests C and D use **simulated** hospitals (real state counts thinned by binomial sampling), not real hospital data. Real hospitals may differ in ways thinning doesn't capture (case mix, reporting gaps).
+- Quiet (non-flu) weeks come from **national** lab data and are applied to every location.
+- Hyperparameters and the model family were chosen on all states' rolling-validation seasons, so in B the held-out states' validation seasons (never their test seasons) influenced those choices.
+- The model-selection rule was changed after the first full run (see *Model selection*); the evidence for the change comes from validation seasons only.
+- In D, when the hospital's level matches its state (x1.0, 1 week ahead), 3 seasons of own lines give similar macro-F1 (0.769 vs 0.755) but lower High recall (0.646 vs 0.822), with fewer false High alarms (125 vs 265) compared with the state-line fallback. Own lines trade a little of that for much more stability across hospital levels (see summary line 5). A 3-season High line rests on only 3 peaks, while the reference truth uses up to 5, which likely explains part of the difference.
+- In D, 1 and 2 seasons give identical results: both always fall back to the state's lines.

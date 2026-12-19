@@ -220,15 +220,18 @@ rel = this week's %ILI / this location's own epidemic line      (1.0 = exactly a
   The refactor was checked to give **bit-for-bit identical** lines and labels to the original code.
 - **21 features, none of them location-identifying:** `rel` and its 4 lags, `rel_high`, changes, growth,
   rolling stats, `line_gap`, current band, time of year and the national picture. Leakage test D checks this list.
-- **Model:** random forest (chosen by rolling validation), saved as `models/flu/model_h1.joblib`, `model_h2.joblib`
-  and `models/flu/model_card.json`.
+- **Model:** gradient boosting, saved as `models/flu/model_h1.joblib`, `model_h2.joblib`
+  and `models/flu/model_card.json`. **Selection rule** (rolling validation only, never the test set): among the
+  families within 0.01 macro-F1 of the best (1 week ahead), pick the one catching the most jumps into High.
+  The first rule (best macro-F1) picked random forest, which caught far fewer jumps on validation (94 vs 124 of 363);
+  that run is kept in git history and `data/processed/phase1/archive_rf_selection/`.
 
 | Question | Test | Answer (1 week ahead, macro-F1) |
 |---|---|---|
-| Does dropping location cost accuracy? | A: locked test, all states | No: **0.856** vs 0.855 for the state model (2 weeks: 0.789 vs 0.790) |
-| Does it work on unseen locations? | B: leave-states-out, 5 folds | Yes: **0.851 ± 0.030** vs 0.816 for persistence (2 weeks: 0.774 vs 0.699) |
-| What about a small hospital? | C: simulated hospitals | Accuracy drops with size: 0.821 (3,000 visits/week), 0.769 (1,000), 0.720 (500), still above persistence |
-| How much history is needed? | D: 1/2/3 seasons vs full | **3 usable seasons.** With fewer, the state's lines must be used, and accuracy collapses if the hospital's %ILI level differs from its state's (0.564 at ×1.5) |
+| Does dropping location cost accuracy? | A: locked test, all states | No: **0.857** vs 0.855 for the state model (2 weeks: 0.785 vs 0.790); same 86/137 jumps into High caught |
+| Does it work on unseen locations? | B: leave-states-out, 5 folds | Yes: **0.855 ± 0.027** vs 0.816 for persistence (2 weeks: 0.769 vs 0.699) |
+| What about a small hospital? | C: simulated hospitals | Accuracy drops with size: 0.815 (3,000 visits/week), 0.769 (1,000), 0.725 (500), still above persistence |
+| How much history is needed? | D: 1/2/3 seasons vs full | **3 usable seasons.** With fewer, the state's lines must be used, and accuracy collapses if the hospital's %ILI level differs from its state's (0.548 at ×1.5) |
 
 > ⚠️ Tests C and D use **simulated** hospitals (real state counts thinned to hospital size), not real hospital data.
 

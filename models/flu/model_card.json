@@ -1,8 +1,8 @@
 {
   "name": "Location-free flu activity band classifier",
   "profile": "flu",
-  "version": "2026-12-19",
-  "model": "Random forest",
+  "version": "2026-12-20",
+  "model": "Gradient boosting",
   "predicts": "The band (Low/Medium/High, shown as Normal/Elevated/High) 1 and 2 weeks ahead for ANY location, judged against that location's own epidemic and High lines",
   "intended_use": "Educational surveillance prototype. NOT for diagnosis, NOT a pandemic forecast.",
   "features": [
@@ -70,15 +70,51 @@
   ],
   "hyperparameters": {
     "h1": {
-      "min_samples_leaf": 5,
+      "learning_rate": 0.05,
       "max_depth": null
     },
     "h2": {
-      "min_samples_leaf": 5,
-      "max_depth": null
+      "learning_rate": 0.1,
+      "max_depth": 4
     }
   },
-  "hyperparameter_selection": "Mean macro-F1 over the rolling validation seasons 2016-17, 2017-18, 2018-19, 2019-20, 2021-22, 2022-23 (all states). The test seasons were never used.",
+  "hyperparameter_selection": "Within each model family: the setting with the best mean macro-F1 over the rolling validation seasons 2016-17, 2017-18, 2018-19, 2019-20, 2021-22, 2022-23 (all states), per horizon. The test seasons were never used.",
+  "model_selection": {
+    "rule": "Among families whose rolling-validation h1 macro-F1 is within 0.01 of the best, pick the one that catches the most jumps into High (rolling validation, h1). Test seasons never used.",
+    "selected": "Gradient boosting",
+    "original_rule": "Best rolling macro-F1 averaged over h1 and h2",
+    "original_rule_choice": "Random forest",
+    "why_changed": "The original rule picked the family that caught far fewer jumps into High on rolling validation; early warning is the product's purpose. The rule was changed after the first full run, but the gap is visible on validation alone.",
+    "rolling_validation_table": [
+      {
+        "model": "Logistic regression",
+        "macro_F1_h1": 0.823,
+        "jumps_h1": "156 / 363",
+        "macro_F1_h2": 0.754,
+        "jumps_h2": "211 / 551",
+        "macro_F1_mean_h1_h2": 0.7885,
+        "within_0.01_of_best_h1": false
+      },
+      {
+        "model": "Random forest",
+        "macro_F1_h1": 0.834,
+        "jumps_h1": "94 / 363",
+        "macro_F1_h2": 0.763,
+        "jumps_h2": "170 / 551",
+        "macro_F1_mean_h1_h2": 0.7985,
+        "within_0.01_of_best_h1": true
+      },
+      {
+        "model": "Gradient boosting",
+        "macro_F1_h1": 0.83,
+        "jumps_h1": "124 / 363",
+        "macro_F1_h2": 0.753,
+        "jumps_h2": "255 / 551",
+        "macro_F1_mean_h1_h2": 0.7915,
+        "within_0.01_of_best_h1": true
+      }
+    ]
+  },
   "metrics": {
     "A_locked_test": [
       {
@@ -313,14 +349,14 @@
     "B_leave_states_out": [
       {
         "horizon": 1,
-        "model": "Location-free Random forest",
-        "macro-F1": "0.851 \u00b1 0.030",
-        "High recall": "0.822 \u00b1 0.038",
-        "F1 Low": 0.964,
-        "F1 Medium": 0.81,
-        "F1 High": 0.778,
-        "jumps into High caught": "60 / 137",
-        "false High alarms": 138
+        "model": "Location-free Gradient boosting",
+        "macro-F1": "0.855 \u00b1 0.027",
+        "High recall": "0.871 \u00b1 0.025",
+        "F1 Low": 0.958,
+        "F1 Medium": 0.804,
+        "F1 High": 0.804,
+        "jumps into High caught": "86 / 137",
+        "false High alarms": 141
       },
       {
         "horizon": 1,
@@ -335,14 +371,14 @@
       },
       {
         "horizon": 2,
-        "model": "Location-free Random forest",
-        "macro-F1": "0.774 \u00b1 0.025",
-        "High recall": "0.700 \u00b1 0.064",
-        "F1 Low": 0.952,
-        "F1 Medium": 0.735,
-        "F1 High": 0.635,
-        "jumps into High caught": "101 / 232",
-        "false High alarms": 243
+        "model": "Location-free Gradient boosting",
+        "macro-F1": "0.769 \u00b1 0.028",
+        "High recall": "0.811 \u00b1 0.049",
+        "F1 Low": 0.939,
+        "F1 Medium": 0.708,
+        "F1 High": 0.66,
+        "jumps into High caught": "154 / 232",
+        "false High alarms": 308
       },
       {
         "horizon": 2,
@@ -361,14 +397,14 @@
         "horizon": 1,
         "size": 500,
         "model": "Location-free",
-        "macro-F1": "0.720 \u00b1 0.017",
-        "High recall": "0.654 \u00b1 0.043",
-        "F1 Low": 0.93,
-        "F1 Medium": 0.621,
-        "F1 High": 0.609,
-        "jumps into High caught": "42 / 168",
-        "false High alarms": 190,
-        "macro-F1 vs true state band": "0.774 \u00b1 0.021"
+        "macro-F1": "0.725 \u00b1 0.020",
+        "High recall": "0.699 \u00b1 0.043",
+        "F1 Low": 0.925,
+        "F1 Medium": 0.625,
+        "F1 High": 0.626,
+        "jumps into High caught": "61 / 168",
+        "false High alarms": 207,
+        "macro-F1 vs true state band": "0.785 \u00b1 0.019"
       },
       {
         "horizon": 1,
@@ -387,14 +423,14 @@
         "horizon": 2,
         "size": 500,
         "model": "Location-free",
-        "macro-F1": "0.680 \u00b1 0.023",
-        "High recall": "0.600 \u00b1 0.082",
-        "F1 Low": 0.923,
-        "F1 Medium": 0.588,
-        "F1 High": 0.527,
-        "jumps into High caught": "76 / 219",
-        "false High alarms": 260,
-        "macro-F1 vs true state band": "0.728 \u00b1 0.017"
+        "macro-F1": "0.679 \u00b1 0.022",
+        "High recall": "0.695 \u00b1 0.081",
+        "F1 Low": 0.914,
+        "F1 Medium": 0.58,
+        "F1 High": 0.541,
+        "jumps into High caught": "120 / 219",
+        "false High alarms": 339,
+        "macro-F1 vs true state band": "0.741 \u00b1 0.019"
       },
       {
         "horizon": 2,
@@ -414,13 +450,13 @@
         "size": 1000,
         "model": "Location-free",
         "macro-F1": "0.769 \u00b1 0.028",
-        "High recall": "0.731 \u00b1 0.054",
-        "F1 Low": 0.94,
-        "F1 Medium": 0.686,
-        "F1 High": 0.682,
-        "jumps into High caught": "52 / 155",
-        "false High alarms": 175,
-        "macro-F1 vs true state band": "0.806 \u00b1 0.025"
+        "High recall": "0.769 \u00b1 0.042",
+        "F1 Low": 0.935,
+        "F1 Medium": 0.684,
+        "F1 High": 0.69,
+        "jumps into High caught": "69 / 155",
+        "false High alarms": 196,
+        "macro-F1 vs true state band": "0.810 \u00b1 0.025"
       },
       {
         "horizon": 1,
@@ -439,14 +475,14 @@
         "horizon": 2,
         "size": 1000,
         "model": "Location-free",
-        "macro-F1": "0.718 \u00b1 0.028",
-        "High recall": "0.653 \u00b1 0.069",
-        "F1 Low": 0.934,
-        "F1 Medium": 0.648,
-        "F1 High": 0.574,
-        "jumps into High caught": "88 / 222",
-        "false High alarms": 265,
-        "macro-F1 vs true state band": "0.751 \u00b1 0.026"
+        "macro-F1": "0.720 \u00b1 0.022",
+        "High recall": "0.759 \u00b1 0.062",
+        "F1 Low": 0.924,
+        "F1 Medium": 0.635,
+        "F1 High": 0.599,
+        "jumps into High caught": "136 / 222",
+        "false High alarms": 328,
+        "macro-F1 vs true state band": "0.757 \u00b1 0.020"
       },
       {
         "horizon": 2,
@@ -465,14 +501,14 @@
         "horizon": 1,
         "size": 3000,
         "model": "Location-free",
-        "macro-F1": "0.821 \u00b1 0.024",
-        "High recall": "0.789 \u00b1 0.034",
-        "F1 Low": 0.953,
-        "F1 Medium": 0.761,
-        "F1 High": 0.749,
-        "jumps into High caught": "52 / 141",
-        "false High alarms": 145,
-        "macro-F1 vs true state band": "0.837 \u00b1 0.019"
+        "macro-F1": "0.815 \u00b1 0.026",
+        "High recall": "0.824 \u00b1 0.032",
+        "F1 Low": 0.947,
+        "F1 Medium": 0.751,
+        "F1 High": 0.747,
+        "jumps into High caught": "71 / 141",
+        "false High alarms": 176,
+        "macro-F1 vs true state band": "0.834 \u00b1 0.024"
       },
       {
         "horizon": 1,
@@ -491,14 +527,14 @@
         "horizon": 2,
         "size": 3000,
         "model": "Location-free",
-        "macro-F1": "0.758 \u00b1 0.021",
-        "High recall": "0.701 \u00b1 0.066",
-        "F1 Low": 0.944,
-        "F1 Medium": 0.704,
-        "F1 High": 0.625,
-        "jumps into High caught": "101 / 224",
-        "false High alarms": 247,
-        "macro-F1 vs true state band": "0.773 \u00b1 0.019"
+        "macro-F1": "0.756 \u00b1 0.021",
+        "High recall": "0.799 \u00b1 0.055",
+        "F1 Low": 0.932,
+        "F1 Medium": 0.685,
+        "F1 High": 0.65,
+        "jumps into High caught": "147 / 224",
+        "false High alarms": 300,
+        "macro-F1 vs true state band": "0.770 \u00b1 0.019"
       },
       {
         "horizon": 2,
@@ -520,13 +556,13 @@
         "history": "1",
         "scale": 0.7,
         "model": "Location-free",
-        "macro-F1": "0.690 \u00b1 0.009",
-        "High recall": "0.384 \u00b1 0.020",
-        "F1 Low": 0.937,
-        "F1 Medium": 0.61,
-        "F1 High": 0.523,
-        "jumps into High caught": "45 / 299",
-        "false High alarms": 35
+        "macro-F1": "0.710 \u00b1 0.008",
+        "High recall": "0.418 \u00b1 0.019",
+        "F1 Low": 0.939,
+        "F1 Medium": 0.643,
+        "F1 High": 0.55,
+        "jumps into High caught": "67 / 299",
+        "false High alarms": 44
       },
       {
         "horizon": 1,
@@ -546,13 +582,13 @@
         "history": "2",
         "scale": 0.7,
         "model": "Location-free",
-        "macro-F1": "0.690 \u00b1 0.009",
-        "High recall": "0.384 \u00b1 0.020",
-        "F1 Low": 0.937,
-        "F1 Medium": 0.61,
-        "F1 High": 0.523,
-        "jumps into High caught": "45 / 299",
-        "false High alarms": 35
+        "macro-F1": "0.710 \u00b1 0.008",
+        "High recall": "0.418 \u00b1 0.019",
+        "F1 Low": 0.939,
+        "F1 Medium": 0.643,
+        "F1 High": 0.55,
+        "jumps into High caught": "67 / 299",
+        "false High alarms": 44
       },
       {
         "horizon": 1,
@@ -572,13 +608,13 @@
         "history": "3",
         "scale": 0.7,
         "model": "Location-free",
-        "macro-F1": "0.735 \u00b1 0.010",
-        "High recall": "0.555 \u00b1 0.021",
-        "F1 Low": 0.934,
-        "F1 Medium": 0.665,
-        "F1 High": 0.607,
-        "jumps into High caught": "52 / 230",
-        "false High alarms": 116
+        "macro-F1": "0.741 \u00b1 0.008",
+        "High recall": "0.606 \u00b1 0.030",
+        "F1 Low": 0.93,
+        "F1 Medium": 0.669,
+        "F1 High": 0.627,
+        "jumps into High caught": "77 / 230",
+        "false High alarms": 138
       },
       {
         "horizon": 1,
@@ -598,13 +634,13 @@
         "history": "full",
         "scale": 0.7,
         "model": "Location-free",
-        "macro-F1": "0.744 \u00b1 0.007",
-        "High recall": "0.693 \u00b1 0.018",
-        "F1 Low": 0.934,
-        "F1 Medium": 0.648,
+        "macro-F1": "0.744 \u00b1 0.009",
+        "High recall": "0.728 \u00b1 0.025",
+        "F1 Low": 0.93,
+        "F1 Medium": 0.65,
         "F1 High": 0.651,
-        "jumps into High caught": "46 / 167",
-        "false High alarms": 185
+        "jumps into High caught": "64 / 167",
+        "false High alarms": 215
       },
       {
         "horizon": 1,
@@ -624,13 +660,13 @@
         "history": "1",
         "scale": 0.7,
         "model": "Location-free",
-        "macro-F1": "0.673 \u00b1 0.006",
-        "High recall": "0.392 \u00b1 0.010",
+        "macro-F1": "0.704 \u00b1 0.007",
+        "High recall": "0.493 \u00b1 0.010",
         "F1 Low": 0.934,
-        "F1 Medium": 0.602,
-        "F1 High": 0.485,
-        "jumps into High caught": "78 / 329",
-        "false High alarms": 95
+        "F1 Medium": 0.635,
+        "F1 High": 0.544,
+        "jumps into High caught": "127 / 329",
+        "false High alarms": 135
       },
       {
         "horizon": 2,
@@ -650,13 +686,13 @@
         "history": "2",
         "scale": 0.7,
         "model": "Location-free",
-        "macro-F1": "0.673 \u00b1 0.006",
-        "High recall": "0.392 \u00b1 0.010",
+        "macro-F1": "0.704 \u00b1 0.007",
+        "High recall": "0.493 \u00b1 0.010",
         "F1 Low": 0.934,
-        "F1 Medium": 0.602,
-        "F1 High": 0.485,
-        "jumps into High caught": "78 / 329",
-        "false High alarms": 95
+        "F1 Medium": 0.635,
+        "F1 High": 0.544,
+        "jumps into High caught": "127 / 329",
+        "false High alarms": 135
       },
       {
         "horizon": 2,
@@ -676,13 +712,13 @@
         "history": "3",
         "scale": 0.7,
         "model": "Location-free",
-        "macro-F1": "0.704 \u00b1 0.007",
-        "High recall": "0.540 \u00b1 0.008",
-        "F1 Low": 0.93,
-        "F1 Medium": 0.639,
-        "F1 High": 0.542,
-        "jumps into High caught": "91 / 277",
-        "false High alarms": 192
+        "macro-F1": "0.702 \u00b1 0.007",
+        "High recall": "0.611 \u00b1 0.013",
+        "F1 Low": 0.918,
+        "F1 Medium": 0.629,
+        "F1 High": 0.558,
+        "jumps into High caught": "129 / 277",
+        "false High alarms": 245
       },
       {
         "horizon": 2,
@@ -702,13 +738,13 @@
         "history": "full",
         "scale": 0.7,
         "model": "Location-free",
-        "macro-F1": "0.702 \u00b1 0.007",
-        "High recall": "0.636 \u00b1 0.013",
-        "F1 Low": 0.93,
-        "F1 Medium": 0.617,
-        "F1 High": 0.559,
-        "jumps into High caught": "82 / 227",
-        "false High alarms": 271
+        "macro-F1": "0.701 \u00b1 0.008",
+        "High recall": "0.734 \u00b1 0.011",
+        "F1 Low": 0.92,
+        "F1 Medium": 0.606,
+        "F1 High": 0.577,
+        "jumps into High caught": "128 / 227",
+        "false High alarms": 343
       },
       {
         "horizon": 2,
@@ -728,13 +764,13 @@
         "history": "1",
         "scale": 1.0,
         "model": "Location-free",
-        "macro-F1": "0.759 \u00b1 0.007",
-        "High recall": "0.790 \u00b1 0.021",
-        "F1 Low": 0.931,
-        "F1 Medium": 0.67,
+        "macro-F1": "0.755 \u00b1 0.004",
+        "High recall": "0.822 \u00b1 0.012",
+        "F1 Low": 0.926,
+        "F1 Medium": 0.663,
         "F1 High": 0.675,
-        "jumps into High caught": "42 / 126",
-        "false High alarms": 238
+        "jumps into High caught": "59 / 126",
+        "false High alarms": 265
       },
       {
         "horizon": 1,
@@ -754,13 +790,13 @@
         "history": "2",
         "scale": 1.0,
         "model": "Location-free",
-        "macro-F1": "0.759 \u00b1 0.007",
-        "High recall": "0.790 \u00b1 0.021",
-        "F1 Low": 0.931,
-        "F1 Medium": 0.67,
+        "macro-F1": "0.755 \u00b1 0.004",
+        "High recall": "0.822 \u00b1 0.012",
+        "F1 Low": 0.926,
+        "F1 Medium": 0.663,
         "F1 High": 0.675,
-        "jumps into High caught": "42 / 126",
-        "false High alarms": 238
+        "jumps into High caught": "59 / 126",
+        "false High alarms": 265
       },
       {
         "horizon": 1,
@@ -780,13 +816,13 @@
         "history": "3",
         "scale": 1.0,
         "model": "Location-free",
-        "macro-F1": "0.766 \u00b1 0.005",
-        "High recall": "0.606 \u00b1 0.015",
-        "F1 Low": 0.94,
-        "F1 Medium": 0.706,
-        "F1 High": 0.651,
-        "jumps into High caught": "61 / 221",
-        "false High alarms": 110
+        "macro-F1": "0.769 \u00b1 0.006",
+        "High recall": "0.646 \u00b1 0.012",
+        "F1 Low": 0.935,
+        "F1 Medium": 0.705,
+        "F1 High": 0.668,
+        "jumps into High caught": "83 / 221",
+        "false High alarms": 125
       },
       {
         "horizon": 1,
@@ -807,12 +843,12 @@
         "scale": 1.0,
         "model": "Location-free",
         "macro-F1": "0.773 \u00b1 0.007",
-        "High recall": "0.737 \u00b1 0.023",
-        "F1 Low": 0.94,
-        "F1 Medium": 0.693,
-        "F1 High": 0.687,
-        "jumps into High caught": "52 / 155",
-        "false High alarms": 175
+        "High recall": "0.772 \u00b1 0.026",
+        "F1 Low": 0.935,
+        "F1 Medium": 0.69,
+        "F1 High": 0.693,
+        "jumps into High caught": "69 / 155",
+        "false High alarms": 196
       },
       {
         "horizon": 1,
@@ -832,13 +868,13 @@
         "history": "1",
         "scale": 1.0,
         "model": "Location-free",
-        "macro-F1": "0.713 \u00b1 0.004",
-        "High recall": "0.715 \u00b1 0.009",
-        "F1 Low": 0.927,
-        "F1 Medium": 0.632,
-        "F1 High": 0.579,
-        "jumps into High caught": "85 / 197",
-        "false High alarms": 326
+        "macro-F1": "0.704 \u00b1 0.006",
+        "High recall": "0.805 \u00b1 0.004",
+        "F1 Low": 0.915,
+        "F1 Medium": 0.611,
+        "F1 High": 0.586,
+        "jumps into High caught": "125 / 197",
+        "false High alarms": 408
       },
       {
         "horizon": 2,
@@ -858,13 +894,13 @@
         "history": "2",
         "scale": 1.0,
         "model": "Location-free",
-        "macro-F1": "0.713 \u00b1 0.004",
-        "High recall": "0.715 \u00b1 0.009",
-        "F1 Low": 0.927,
-        "F1 Medium": 0.632,
-        "F1 High": 0.579,
-        "jumps into High caught": "85 / 197",
-        "false High alarms": 326
+        "macro-F1": "0.704 \u00b1 0.006",
+        "High recall": "0.805 \u00b1 0.004",
+        "F1 Low": 0.915,
+        "F1 Medium": 0.611,
+        "F1 High": 0.586,
+        "jumps into High caught": "125 / 197",
+        "false High alarms": 408
       },
       {
         "horizon": 2,
@@ -884,13 +920,13 @@
         "history": "3",
         "scale": 1.0,
         "model": "Location-free",
-        "macro-F1": "0.724 \u00b1 0.007",
-        "High recall": "0.562 \u00b1 0.012",
-        "F1 Low": 0.934,
-        "F1 Medium": 0.673,
-        "F1 High": 0.563,
-        "jumps into High caught": "98 / 273",
-        "false High alarms": 188
+        "macro-F1": "0.725 \u00b1 0.003",
+        "High recall": "0.647 \u00b1 0.006",
+        "F1 Low": 0.923,
+        "F1 Medium": 0.662,
+        "F1 High": 0.59,
+        "jumps into High caught": "139 / 273",
+        "false High alarms": 234
       },
       {
         "horizon": 2,
@@ -910,13 +946,13 @@
         "history": "full",
         "scale": 1.0,
         "model": "Location-free",
-        "macro-F1": "0.723 \u00b1 0.006",
-        "High recall": "0.663 \u00b1 0.015",
-        "F1 Low": 0.934,
-        "F1 Medium": 0.653,
-        "F1 High": 0.582,
-        "jumps into High caught": "88 / 222",
-        "false High alarms": 265
+        "macro-F1": "0.724 \u00b1 0.004",
+        "High recall": "0.766 \u00b1 0.014",
+        "F1 Low": 0.925,
+        "F1 Medium": 0.641,
+        "F1 High": 0.606,
+        "jumps into High caught": "136 / 222",
+        "false High alarms": 328
       },
       {
         "horizon": 2,
@@ -936,13 +972,13 @@
         "history": "1",
         "scale": 1.5,
         "model": "Location-free",
-        "macro-F1": "0.564 \u00b1 0.004",
-        "High recall": "0.980 \u00b1 0.005",
-        "F1 Low": 0.829,
-        "F1 Medium": 0.392,
-        "F1 High": 0.471,
-        "jumps into High caught": "8 / 16",
-        "false High alarms": 965
+        "macro-F1": "0.548 \u00b1 0.004",
+        "High recall": "0.984 \u00b1 0.007",
+        "F1 Low": 0.81,
+        "F1 Medium": 0.371,
+        "F1 High": 0.464,
+        "jumps into High caught": "11 / 16",
+        "false High alarms": 999
       },
       {
         "horizon": 1,
@@ -962,13 +998,13 @@
         "history": "2",
         "scale": 1.5,
         "model": "Location-free",
-        "macro-F1": "0.564 \u00b1 0.004",
-        "High recall": "0.980 \u00b1 0.005",
-        "F1 Low": 0.829,
-        "F1 Medium": 0.392,
-        "F1 High": 0.471,
-        "jumps into High caught": "8 / 16",
-        "false High alarms": 965
+        "macro-F1": "0.548 \u00b1 0.004",
+        "High recall": "0.984 \u00b1 0.007",
+        "F1 Low": 0.81,
+        "F1 Medium": 0.371,
+        "F1 High": 0.464,
+        "jumps into High caught": "11 / 16",
+        "false High alarms": 999
       },
       {
         "horizon": 1,
@@ -988,13 +1024,13 @@
         "history": "3",
         "scale": 1.5,
         "model": "Location-free",
-        "macro-F1": "0.789 \u00b1 0.006",
-        "High recall": "0.619 \u00b1 0.019",
-        "F1 Low": 0.947,
-        "F1 Medium": 0.744,
-        "F1 High": 0.678,
-        "jumps into High caught": "57 / 215",
-        "false High alarms": 91
+        "macro-F1": "0.792 \u00b1 0.006",
+        "High recall": "0.667 \u00b1 0.021",
+        "F1 Low": 0.941,
+        "F1 Medium": 0.74,
+        "F1 High": 0.695,
+        "jumps into High caught": "82 / 215",
+        "false High alarms": 111
       },
       {
         "horizon": 1,
@@ -1014,13 +1050,13 @@
         "history": "full",
         "scale": 1.5,
         "model": "Location-free",
-        "macro-F1": "0.799 \u00b1 0.007",
-        "High recall": "0.761 \u00b1 0.022",
-        "F1 Low": 0.946,
-        "F1 Medium": 0.734,
-        "F1 High": 0.718,
-        "jumps into High caught": "49 / 144",
-        "false High alarms": 158
+        "macro-F1": "0.797 \u00b1 0.003",
+        "High recall": "0.794 \u00b1 0.007",
+        "F1 Low": 0.942,
+        "F1 Medium": 0.729,
+        "F1 High": 0.721,
+        "jumps into High caught": "65 / 144",
+        "false High alarms": 180
       },
       {
         "horizon": 1,
@@ -1040,13 +1076,13 @@
         "history": "1",
         "scale": 1.5,
         "model": "Location-free",
-        "macro-F1": "0.572 \u00b1 0.004",
-        "High recall": "0.950 \u00b1 0.010",
-        "F1 Low": 0.835,
-        "F1 Medium": 0.414,
-        "F1 High": 0.467,
-        "jumps into High caught": "43 / 62",
-        "false High alarms": 936
+        "macro-F1": "0.539 \u00b1 0.003",
+        "High recall": "0.969 \u00b1 0.009",
+        "F1 Low": 0.805,
+        "F1 Medium": 0.366,
+        "F1 High": 0.445,
+        "jumps into High caught": "52 / 62",
+        "false High alarms": 1054
       },
       {
         "horizon": 2,
@@ -1066,13 +1102,13 @@
         "history": "2",
         "scale": 1.5,
         "model": "Location-free",
-        "macro-F1": "0.572 \u00b1 0.004",
-        "High recall": "0.950 \u00b1 0.010",
-        "F1 Low": 0.835,
-        "F1 Medium": 0.414,
-        "F1 High": 0.467,
-        "jumps into High caught": "43 / 62",
-        "false High alarms": 936
+        "macro-F1": "0.539 \u00b1 0.003",
+        "High recall": "0.969 \u00b1 0.009",
+        "F1 Low": 0.805,
+        "F1 Medium": 0.366,
+        "F1 High": 0.445,
+        "jumps into High caught": "52 / 62",
+        "false High alarms": 1054
       },
       {
         "horizon": 2,
@@ -1092,13 +1128,13 @@
         "history": "3",
         "scale": 1.5,
         "model": "Location-free",
-        "macro-F1": "0.745 \u00b1 0.004",
-        "High recall": "0.584 \u00b1 0.009",
-        "F1 Low": 0.939,
-        "F1 Medium": 0.702,
-        "F1 High": 0.593,
-        "jumps into High caught": "99 / 270",
-        "false High alarms": 171
+        "macro-F1": "0.741 \u00b1 0.006",
+        "High recall": "0.657 \u00b1 0.023",
+        "F1 Low": 0.927,
+        "F1 Medium": 0.686,
+        "F1 High": 0.609,
+        "jumps into High caught": "136 / 270",
+        "false High alarms": 221
       },
       {
         "horizon": 2,
@@ -1118,13 +1154,13 @@
         "history": "full",
         "scale": 1.5,
         "model": "Location-free",
-        "macro-F1": "0.746 \u00b1 0.005",
-        "High recall": "0.692 \u00b1 0.011",
-        "F1 Low": 0.939,
-        "F1 Medium": 0.684,
-        "F1 High": 0.614,
-        "jumps into High caught": "93 / 219",
-        "false High alarms": 248
+        "macro-F1": "0.739 \u00b1 0.006",
+        "High recall": "0.784 \u00b1 0.021",
+        "F1 Low": 0.928,
+        "F1 Medium": 0.665,
+        "F1 High": 0.625,
+        "jumps into High caught": "135 / 219",
+        "false High alarms": 320
       },
       {
         "horizon": 2,

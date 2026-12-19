@@ -139,10 +139,39 @@ def tune(data):
     best = {}
     for (h, name), g in means.groupby(["horizon", "model"]):
         best.setdefault(int(h), {})[name] = json.loads(g.loc[g["macro_F1"].idxmax(), "params"])
-    # the deployed family: best rolling macro-F1 averaged over both horizons (at each family's best setting)
-    best_rows = means[[json.dumps(best[r.horizon][r.model]) == r.params for r in means.itertuples()]]
-    family = best_rows.groupby("model")["macro_F1"].mean().idxmax()
-    return res, means, best, family
+    return res, means, best
+
+
+F1_TOLERANCE = 0.01      # "as good as the best" = rolling h1 macro-F1 within 0.01 of the best family
+
+
+def select_family(rolling, best):
+    """Pick the deployed model family from ROLLING VALIDATION ONLY (the test seasons are never used).
+
+    Rule (early warning is the product's purpose):
+      among families whose rolling h1 macro-F1 (at their chosen setting) is within 0.01 of the best,
+      pick the one that catches the most jumps into High (rolling validation, h1).
+    The original rule (best macro-F1 averaged over both horizons) is also computed, so the report can
+    show that it would have picked a different model.
+
+    Returns (family, original_family, table with one row per family).
+    """
+    rows = []
+    for name in GRIDS:
+        r = {"model": name}
+        for h in C.HORIZONS:
+            g = rolling[(rolling["horizon"] == h) & (rolling["model"] == name)
+                        & (rolling["params"] == json.dumps(best[h][name]))]
+            r[f"macro_F1_h{h}"] = round(g["macro_F1"].mean(), 3)
+            r[f"jumps_h{h}"] = f"{int(g['turns_caught'].sum())} / {int(g['turns_total'].sum())}"
+            r[f"_jumps_h{h}"] = int(g["turns_caught"].sum())
+        r["macro_F1_mean_h1_h2"] = round(np.mean([r[f"macro_F1_h{h}"] for h in C.HORIZONS]), 4)
+        rows.append(r)
+    t = pd.DataFrame(rows)
+    t["within_0.01_of_best_h1"] = t["macro_F1_h1"] >= t["macro_F1_h1"].max() - F1_TOLERANCE
+    family = t[t["within_0.01_of_best_h1"]].sort_values("_jumps_h1", ascending=False)["model"].iloc[0]
+    original = t.loc[t["macro_F1_mean_h1_h2"].idxmax(), "model"]
+    return family, original, t.drop(columns=[c for c in t.columns if c.startswith("_")])
 
 
 # ---------------------------------------------------------------- A: locked test
@@ -338,7 +367,7 @@ def experiment_d(df, nat, true_targets, fold_models, folds):
 
 # ---------------------------------------------------------------- 6: final model
 
-def train_final(data, best, family, excluded, card_metrics):
+def train_final(data, best, family, excluded, card_metrics, original_family=None, selection=None):
     out_dir = C.MODEL_DIR / P.name
     out_dir.mkdir(parents=True, exist_ok=True)
     seasons = {}
@@ -359,8 +388,20 @@ def train_final(data, best, family, excluded, card_metrics):
         "training_data": seasons,
         "excluded_seasons": excluded,
         "hyperparameters": {f"h{h}": best[h][family] for h in C.HORIZONS},
-        "hyperparameter_selection": "Mean macro-F1 over the rolling validation seasons " + ", ".join(C.ROLLING_SEASONS)
-                                    + " (all states). The test seasons were never used.",
+        "hyperparameter_selection": "Within each model family: the setting with the best mean macro-F1 over the "
+                                    "rolling validation seasons " + ", ".join(C.ROLLING_SEASONS)
+                                    + " (all states), per horizon. The test seasons were never used.",
+        "model_selection": {
+            "rule": "Among families whose rolling-validation h1 macro-F1 is within 0.01 of the best, pick the one "
+                    "that catches the most jumps into High (rolling validation, h1). Test seasons never used.",
+            "selected": family,
+            "original_rule": "Best rolling macro-F1 averaged over h1 and h2",
+            "original_rule_choice": original_family,
+            "why_changed": "The original rule picked the family that caught far fewer jumps into High on rolling "
+                           "validation; early warning is the product's purpose. The rule was changed after the "
+                           "first full run, but the gap is visible on validation alone.",
+            "rolling_validation_table": None if selection is None else selection.to_dict(orient="records"),
+        },
         "metrics": card_metrics,
         "known_limits": [
             "A location needs its own epidemic and High lines: 3 usable past seasons (and 20+ quiet weeks) "
@@ -439,9 +480,25 @@ def write_report(ctx):
         if "recommendation" in ctx:
             L += [f"**Recommended minimum history for a hospital:** {ctx['recommendation']}", ""]
 
+    if "selection" in ctx:
+        sel = ctx["selection"]
+        j = sel.set_index("model")["jumps_h1"]
+        L += ["## Model selection", "",
+              f"**Deployed model: location-free {fam}.** Rule: among the model families whose rolling-validation "
+              f"1-week macro-F1 is within {F1_TOLERANCE} of the best, pick the one that catches the most jumps into "
+              "High (rolling validation, 1 week ahead). The test seasons are not used.", ""]
+        if ctx["original_family"] != fam:
+            L += [f"*Why the rule changed:* the original rule (best rolling macro-F1 averaged over both horizons) "
+                  f"picked **{ctx['original_family']}**. We changed the rule after seeing that "
+                  f"{ctx['original_family']} catches far fewer jumps into High, which is what an early-warning tool is "
+                  f"for. The gap is visible on validation alone ({j[ctx['original_family']]} vs {j[fam]} jumps caught), "
+                  "so the choice does not rely on the test set. Both models stay in the tables below (A shows every "
+                  "family); the first full run with the original choice is in git history and in "
+                  "`data/processed/phase1/archive_rf_selection/`.", ""]
+        L += [md_table(sel.rename(columns={"macro_F1_mean_h1_h2": "mean macro-F1 (h1, h2)"})), ""]
+
     L += ["## Hyperparameters (chosen by rolling validation)", "",
-          "Each model's setting with the best mean macro-F1 over the 6 rolling seasons. "
-          f"The deployed family is the one with the best rolling macro-F1 averaged over both horizons: **{fam}**.", ""]
+          "Within each family, the setting with the best mean macro-F1 over the 6 rolling seasons, per horizon.", ""]
     t = ctx["means"].copy()
     t["chosen"] = [json.dumps(best[r.horizon][r.model]) == r.params for r in t.itertuples()]
     t = t[t["chosen"]].drop(columns="chosen").round(3).rename(columns={"horizon": "h", "params": "chosen setting"})
@@ -501,9 +558,38 @@ def write_report(ctx):
         L += [md_table(summarise_folds(d, ["horizon", "history", "scale", "model"]).rename(
             columns={"horizon": "h", "scale": "level"})), ""]
 
+    L += ["## Caveats", ""] + [f"- {c}" for c in caveats(ctx)] + [""]
     if ctx.get("stopped"):
         L += ["## STOPPED", "", ctx["stopped"], ""]
     (C.REPORTS_DIR / "phase1_results.md").write_text("\n".join(L), encoding="utf-8")
+
+
+def caveats(ctx):
+    """Known limits of these results, filled from the numbers where possible."""
+    out = ["Tests C and D use **simulated** hospitals (real state counts thinned by binomial sampling), not real "
+           "hospital data. Real hospitals may differ in ways thinning doesn't capture (case mix, reporting gaps).",
+           "Quiet (non-flu) weeks come from **national** lab data and are applied to every location.",
+           "Hyperparameters and the model family were chosen on all states' rolling-validation seasons, so in B the "
+           "held-out states' validation seasons (never their test seasons) influenced those choices."]
+    if ctx.get("original_family") and ctx["original_family"] != ctx["family"]:
+        out.append("The model-selection rule was changed after the first full run (see *Model selection*); the "
+                   "evidence for the change comes from validation seasons only.")
+    if "d" in ctx:
+        d = ctx["d"][(ctx["d"]["model"] == "Location-free") & (ctx["d"]["horizon"] == 1) & (ctx["d"]["scale"] == 1.0)]
+        g = d.groupby("history").agg(f1=("macro_F1", "mean"), hr=("High_recall", "mean"),
+                                     fa=("false_alarms", "sum")).assign(fa=lambda x: x["fa"] / len(SEEDS))
+        own, fb = g.loc["3"], g.loc["1"]
+        if own["f1"] < fb["f1"]:
+            what = f"slightly lower macro-F1 ({own['f1']:.3f} vs {fb['f1']:.3f})"
+        else:
+            what = (f"similar macro-F1 ({own['f1']:.3f} vs {fb['f1']:.3f}) but lower High recall "
+                    f"({own['hr']:.3f} vs {fb['hr']:.3f}), with fewer false High alarms ({own['fa']:.0f} vs {fb['fa']:.0f})")
+        out.append("In D, when the hospital's level matches its state (x1.0, 1 week ahead), 3 seasons of own lines give "
+                   f"{what} compared with the state-line fallback. Own lines trade a little of that for much more "
+                   "stability across hospital levels (see summary line 5). A 3-season High line rests on only 3 "
+                   "peaks, while the reference truth uses up to 5, which likely explains part of the difference.")
+        out.append("In D, 1 and 2 seasons give identical results: both always fall back to the state's lines.")
+    return out
 
 
 def build_summary(ctx):
@@ -574,13 +660,17 @@ def report_only():
              [["macro_F1", "High_recall", "F1_High"]].mean().reset_index())
     card_path = C.MODEL_DIR / P.name / "model_card.json"
     card = json.loads(card_path.read_text())
-    family = card["model"]
     best = {}
     for (h, name), g in means.groupby(["horizon", "model"]):
         best.setdefault(int(h), {})[name] = json.loads(g.loc[g["macro_F1"].idxmax(), "params"])
+    family, original, selection = select_family(rolling, best)
+    if family != card["model"]:
+        raise SystemExit(f"Saved model is {card['model']} but the selection rule picks {family}: "
+                         "re-run `python run.py phase1` instead of --report.")
     b = pd.read_csv(out / "b_leave_states_out.csv")
     folds = [sorted(g["state"]) for _, g in pd.read_csv(out / "b_folds.csv").groupby("fold")]
-    ctx = {"quick": False, "family": family, "best": best, "means": means, "rolling": rolling,
+    ctx = {"quick": False, "family": family, "original_family": original, "selection": selection,
+           "best": best, "means": means, "rolling": rolling,
            "a": pd.read_csv(out / "a_locked_test.csv"), "b": b, "folds": folds, "b_verdict": b_verdict(b)}
     if (out / "d_short_history.csv").exists():
         d = pd.read_csv(out / "d_short_history.csv", dtype={"history": str})
@@ -610,10 +700,13 @@ def main(quick=False):
         f"{len(lf_only[~lf_only['season'].isin(excluded)]):,}) | excluded seasons: {excluded}")
 
     log("1/6 rolling validation: choosing hyperparameters (never on the test set)...")
-    rolling, means, best, family = tune(data)
+    rolling, means, best = tune(data)
     rolling.to_csv(out / "rolling_tuning.csv", index=False)
-    log(f"    chosen family: {family}; settings: { {h: best[h][family] for h in best} }")
-    ctx = {"quick": quick, "family": family, "best": best, "means": means, "rolling": rolling}
+    family, original, selection = select_family(rolling, best)
+    log(f"    chosen family: {family} (original rule would pick {original}); "
+        f"settings: { {h: best[h][family] for h in best} }")
+    ctx = {"quick": quick, "family": family, "original_family": original, "selection": selection,
+           "best": best, "means": means, "rolling": rolling}
 
     log("A/6 locked test, all states...")
     a = experiment_a(data, best)
@@ -659,7 +752,7 @@ def main(quick=False):
         metrics["C_small_hospital"] = summarise_folds(ctx["c"], ["horizon", "size", "model"]).to_dict(orient="records")
         metrics["D_short_history"] = summarise_folds(ctx["d"], ["horizon", "history", "scale", "model"]).to_dict(orient="records")
         metrics["recommended_minimum_history"] = ctx.get("recommendation")
-    train_final(data, best, family, excluded, metrics)
+    train_final(data, best, family, excluded, metrics, ctx["original_family"], ctx["selection"])
     write_report(ctx)
     log("done: reports/phase1_results.md, data/processed/phase1/, models/flu/")
     print("\n".join(f"  {i + 1}. {s}" for i, s in enumerate(ctx["summary"])))
