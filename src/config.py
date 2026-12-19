@@ -1,0 +1,48 @@
+"""All settings in one place, so every other file uses the same values.
+
+If you want to change a rule (e.g. the 40th percentile or the 1.25 safety factor),
+change it HERE and re-run the pipeline. Nothing else needs editing.
+"""
+from pathlib import Path
+
+# ---------- folders ----------
+ROOT = Path(__file__).resolve().parent.parent
+RAW_DIR = ROOT / "data" / "raw"
+PROCESSED_DIR = ROOT / "data" / "processed"
+MODEL_DIR = ROOT / "models"
+
+ILI_FILE = RAW_DIR / "ILINet.csv"
+LAB_OLD_FILE = RAW_DIR / "ICL_NREVSS_Combined_prior_to_2015_16.csv"
+LAB_NEW_FILE = RAW_DIR / "ICL_NREVSS_Clinical_Labs.csv"
+
+# ---------- labelling rule (Cell 1 of the notebook) ----------
+NONFLU_SHARE = 0.02          # a "non-flu" week has < 2% of the season's flu-positive tests
+EPI_SEASONS = 3              # epidemic line uses the previous 3 usable seasons
+EPI_SD = 2                   # epidemic line = mean + 2 SD of non-flu weeks
+MIN_QUIET_WEEKS = 20         # need at least 20 quiet weeks to trust the epidemic line
+HIGH_SEASONS = 5             # High line uses the peaks of the previous 5 seasons
+HIGH_PERCENTILE = 0.40       # High = 40th percentile of the fitted (log) peak curve
+MIN_PEAKS = 3                # need at least 3 past peaks
+SAFETY_FACTOR = 1.25         # High line must be at least 1.25 x epidemic line
+
+COVID_SEASON = "2020-21"                      # almost no flu: excluded from history
+EPI_EXCLUDE = ("2020-21", "2021-22")          # COVID-distorted baselines
+COVID_WEEKS = ("2019-20", 10, 39)             # Mar-Sep 2020 excluded from quiet weeks
+
+# ---------- modelling ----------
+HORIZONS = [1, 2]                             # predict 1 and 2 weeks ahead
+EXCLUDE_FROM_MODELLING = ["2020-21"]          # plus the current, incomplete season (found automatically)
+ROLLING_SEASONS = ["2016-17", "2017-18", "2018-19", "2019-20", "2021-22", "2022-23"]
+FINAL_TEST = ["2023-24", "2024-25", "2025-26"]
+RANDOM_STATE = 42
+
+FEATURE_COLS = [
+    "ili", "ili_lag1", "ili_lag2", "ili_lag3", "ili_lag4",          # recent weeks
+    "ili_diff1", "ili_diff2",                                        # rising / falling
+    "ili_roll3_mean", "ili_roll3_max", "ili_roll4_std",              # recent average / max / wobble
+    "ratio_to_epi", "ratio_to_high", "label_now",                    # closeness to the lines
+    "week_of_season", "woy_sin", "woy_cos",                          # time of year
+    "nat_ili", "nat_ili_diff1", "nat_pct_pos", "nat_pct_pos_diff1",  # national picture
+]
+CAT_COLS = ["state"]
+BANDS = ["Low", "Medium", "High"]

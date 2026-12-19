@@ -1,0 +1,152 @@
+{
+  "name": "Flu activity band classifier",
+  "version": "2026-12-12",
+  "model": "Gradient boosting",
+  "predicts": "Next week's (h=1) and the week after's (h=2) flu-activity band per US state: Low / Medium / High",
+  "intended_use": "Educational surveillance prototype. NOT for diagnosis, NOT a pandemic forecast.",
+  "training_data": {
+    "h1": "2013-14 to 2025-26 (33,163 rows)",
+    "h2": "2013-14 to 2025-26 (33,155 rows)"
+  },
+  "excluded_seasons": [
+    "2020-21",
+    "2026-27"
+  ],
+  "features": [
+    "ili",
+    "ili_lag1",
+    "ili_lag2",
+    "ili_lag3",
+    "ili_lag4",
+    "ili_diff1",
+    "ili_diff2",
+    "ili_roll3_mean",
+    "ili_roll3_max",
+    "ili_roll4_std",
+    "ratio_to_epi",
+    "ratio_to_high",
+    "label_now",
+    "week_of_season",
+    "woy_sin",
+    "woy_cos",
+    "nat_ili",
+    "nat_ili_diff1",
+    "nat_pct_pos",
+    "nat_pct_pos_diff1",
+    "state"
+  ],
+  "labelling_rule": {
+    "NONFLU_SHARE": 0.02,
+    "EPI_SEASONS": 3,
+    "EPI_SD": 2,
+    "HIGH_SEASONS": 5,
+    "HIGH_PERCENTILE": 0.4,
+    "SAFETY_FACTOR": 1.25
+  },
+  "final_test": {
+    "seasons": [
+      "2023-24",
+      "2024-25",
+      "2025-26"
+    ],
+    "results": [
+      {
+        "horizon": 1,
+        "model": "Persistence",
+        "macro_F1": 0.82,
+        "High_recall": 0.72,
+        "turns_caught": 0,
+        "turns_total": 137,
+        "false_alarms": 137
+      },
+      {
+        "horizon": 1,
+        "model": "Seasonal naive",
+        "macro_F1": 0.553,
+        "High_recall": 0.325,
+        "turns_caught": 49,
+        "turns_total": 137,
+        "false_alarms": 444
+      },
+      {
+        "horizon": 1,
+        "model": "Logistic regression",
+        "macro_F1": 0.832,
+        "High_recall": 0.892,
+        "turns_caught": 87,
+        "turns_total": 137,
+        "false_alarms": 228
+      },
+      {
+        "horizon": 1,
+        "model": "Random forest",
+        "macro_F1": 0.851,
+        "High_recall": 0.84,
+        "turns_caught": 61,
+        "turns_total": 137,
+        "false_alarms": 148
+      },
+      {
+        "horizon": 1,
+        "model": "Gradient boosting",
+        "macro_F1": 0.856,
+        "High_recall": 0.869,
+        "turns_caught": 90,
+        "turns_total": 137,
+        "false_alarms": 146
+      },
+      {
+        "horizon": 2,
+        "model": "Persistence",
+        "macro_F1": 0.705,
+        "High_recall": 0.526,
+        "turns_caught": 0,
+        "turns_total": 232,
+        "false_alarms": 232
+      },
+      {
+        "horizon": 2,
+        "model": "Seasonal naive",
+        "macro_F1": 0.554,
+        "High_recall": 0.325,
+        "turns_caught": 86,
+        "turns_total": 232,
+        "false_alarms": 443
+      },
+      {
+        "horizon": 2,
+        "model": "Logistic regression",
+        "macro_F1": 0.744,
+        "High_recall": 0.746,
+        "turns_caught": 115,
+        "turns_total": 232,
+        "false_alarms": 375
+      },
+      {
+        "horizon": 2,
+        "model": "Random forest",
+        "macro_F1": 0.777,
+        "High_recall": 0.74,
+        "turns_caught": 116,
+        "turns_total": 232,
+        "false_alarms": 260
+      },
+      {
+        "horizon": 2,
+        "model": "Gradient boosting",
+        "macro_F1": 0.796,
+        "High_recall": 0.765,
+        "turns_caught": 137,
+        "turns_total": 232,
+        "false_alarms": 216
+      }
+    ]
+  },
+  "known_limitations": [
+    "%ILI includes non-flu viruses (COVID, RSV), which can cause false alerts",
+    "CDC revises recent weeks; training used final revised values",
+    "Small territories (e.g. Virgin Islands) have very few reporting clinics",
+    "Thresholds (40th percentile, 1.25 factor) are design choices"
+  ],
+  "sklearn_version": "1.9.1"
+}

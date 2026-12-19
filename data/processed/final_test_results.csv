@@ -1,0 +1,11 @@
+horizon,model,macro_F1,High_recall,turns_caught,turns_total,false_alarms
+1,Persistence,0.82,0.72,0,137,137
+1,Seasonal naive,0.553,0.325,49,137,444
+1,Logistic regression,0.832,0.892,87,137,228
+1,Random forest,0.851,0.84,61,137,148
+1,Gradient boosting,0.856,0.869,90,137,146
+2,Persistence,0.705,0.526,0,232,232
+2,Seasonal naive,0.554,0.325,86,232,443
+2,Logistic regression,0.744,0.746,115,232,375
+2,Random forest,0.777,0.74,116,232,260
+2,Gradient boosting,0.796,0.765,137,232,216

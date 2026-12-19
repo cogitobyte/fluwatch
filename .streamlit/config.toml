@@ -1,0 +1,18 @@
+[theme]
+base = "light"
+primaryColor = "#12355B"            # deep public-health navy: controls and links (NOT a band colour)
+backgroundColor = "#F6F8FA"         # light grey page; cards are white
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0F1B2D"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Space Grotesk:https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
+borderColor = "#E3E7ED"
+baseRadius = "8px"
+showSidebarBorder = true
+
+[client]
+toolbarMode = "minimal"             # no Deploy button or developer menu
+showErrorDetails = "none"           # never show a raw traceback to users
+
+[browser]
+gatherUsageStats = false

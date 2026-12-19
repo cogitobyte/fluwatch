@@ -1,0 +1,61 @@
+horizon,season,model,macro_F1,High_recall,turns_caught,turns_total,false_alarms
+1,2016-17,Persistence,0.799,0.761,0,57,57
+1,2016-17,Seasonal naive,0.479,0.088,4,57,29
+1,2016-17,Logistic regression,0.784,0.744,14,57,72
+1,2016-17,Random forest,0.803,0.723,1,57,48
+1,2016-17,Gradient boosting,0.787,0.647,6,57,36
+1,2017-18,Persistence,0.835,0.841,0,60,60
+1,2017-18,Seasonal naive,0.586,0.397,12,60,88
+1,2017-18,Logistic regression,0.835,0.918,35,60,105
+1,2017-18,Random forest,0.845,0.889,21,60,77
+1,2017-18,Gradient boosting,0.848,0.897,30,60,73
+1,2018-19,Persistence,0.832,0.75,0,59,59
+1,2018-19,Seasonal naive,0.572,0.517,33,59,256
+1,2018-19,Logistic regression,0.826,0.814,26,59,85
+1,2018-19,Random forest,0.844,0.801,14,59,63
+1,2018-19,Gradient boosting,0.842,0.775,23,59,56
+1,2019-20,Persistence,0.829,0.813,0,93,93
+1,2019-20,Seasonal naive,0.613,0.374,16,93,50
+1,2019-20,Logistic regression,0.83,0.825,41,93,103
+1,2019-20,Random forest,0.845,0.879,38,93,110
+1,2019-20,Gradient boosting,0.837,0.807,41,93,76
+1,2021-22,Persistence,0.765,0.576,0,39,38
+1,2021-22,Seasonal naive,0.386,0.011,0,39,12
+1,2021-22,Logistic regression,0.769,0.576,8,39,33
+1,2021-22,Random forest,0.776,0.598,8,39,36
+1,2021-22,Gradient boosting,0.804,0.652,13,39,25
+1,2022-23,Persistence,0.832,0.781,0,55,56
+1,2022-23,Seasonal naive,0.489,0.12,2,55,62
+1,2022-23,Logistic regression,0.822,0.892,28,55,109
+1,2022-23,Random forest,0.842,0.829,12,55,67
+1,2022-23,Gradient boosting,0.85,0.837,18,55,58
+2,2016-17,Persistence,0.71,0.634,0,87,87
+2,2016-17,Seasonal naive,0.478,0.088,5,87,29
+2,2016-17,Logistic regression,0.706,0.555,10,87,96
+2,2016-17,Random forest,0.726,0.576,7,87,61
+2,2016-17,Gradient boosting,0.715,0.513,17,87,61
+2,2017-18,Persistence,0.737,0.73,0,102,102
+2,2017-18,Seasonal naive,0.586,0.397,18,102,88
+2,2017-18,Logistic regression,0.772,0.767,51,102,118
+2,2017-18,Random forest,0.791,0.839,47,102,108
+2,2017-18,Gradient boosting,0.797,0.796,50,102,89
+2,2018-19,Persistence,0.747,0.644,0,84,84
+2,2018-19,Seasonal naive,0.571,0.517,46,84,256
+2,2018-19,Logistic regression,0.773,0.716,33,84,110
+2,2018-19,Random forest,0.772,0.725,29,84,103
+2,2018-19,Gradient boosting,0.791,0.691,34,84,76
+2,2019-20,Persistence,0.746,0.724,0,137,137
+2,2019-20,Seasonal naive,0.613,0.374,32,137,50
+2,2019-20,Logistic regression,0.766,0.708,63,137,131
+2,2019-20,Random forest,0.762,0.755,60,137,159
+2,2019-20,Gradient boosting,0.78,0.72,70,137,116
+2,2021-22,Persistence,0.686,0.446,0,51,50
+2,2021-22,Seasonal naive,0.384,0.011,1,51,13
+2,2021-22,Logistic regression,0.669,0.402,7,51,47
+2,2021-22,Random forest,0.697,0.457,9,51,46
+2,2021-22,Gradient boosting,0.695,0.5,14,51,50
+2,2022-23,Persistence,0.748,0.64,0,90,92
+2,2022-23,Seasonal naive,0.487,0.12,3,90,62
+2,2022-23,Logistic regression,0.748,0.804,42,90,168
+2,2022-23,Random forest,0.765,0.74,25,90,113
+2,2022-23,Gradient boosting,0.779,0.78,36,90,102
