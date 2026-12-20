@@ -1,0 +1,177 @@
+"""Screenshots of the hospital app for the 4 UI v4 cases at 1440px and 390px -> docs/screens/.
+
+    python run.py screenshots            (same as: python scripts/screenshots.py)
+
+Needs Playwright with Chromium (a development tool, not needed to run the app):
+    pip install playwright
+    python -m playwright install chromium
+
+What it does:
+  1. builds two crafted uploads from the committed demo data and saves them in two sample workspaces:
+       - "Sample Community Clinic": 20 weeks inside one season          -> "Not enough history yet" hero
+       - "Sample Test Hospital": a duplicated week + flu-like > total   -> "Your data needs a fix" hero
+  2. starts the app on a free local port (its own server, stopped at the end)
+  3. drives the real app in Chromium like a user (demo buttons, typing the hospital name, the pill nav)
+  4. saves a full-content screenshot per case and width, and reports anything wider than the page
+  5. removes the two sample workspaces again (demo workspaces are rebuilt on every load anyway)
+"""
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src import config as C          # noqa: E402
+from src import hospital as H        # noqa: E402
+
+OUT = ROOT / "docs" / "screens"
+WIDTHS = (1440, 390)
+SAMPLES = {"not_enough_history": "Sample Community Clinic", "needs_a_fix": "Sample Test Hospital"}
+
+
+# ---------------------------------------------------------------- 1. sample workspaces
+
+def sample_uploads():
+    """(name -> CSV bytes) for the two crafted cases, built from the committed demo data."""
+    d = pd.read_csv(C.DEMO_DIR / "demo_urgent_care.csv")
+    short = d[(d.week_start >= "2025-10-05") & (d.week_start <= "2026-02-15")]      # one season, no earlier one
+    bad = d.tail(12).reset_index(drop=True)
+    bad.loc[3, "flu_like_visits"] = bad.loc[3, "total_visits"] + 50                 # flu-like > total
+    bad = pd.concat([bad, bad.iloc[[7]]], ignore_index=True)                        # a duplicated week
+    return {SAMPLES["not_enough_history"]: short.to_csv(index=False).encode(),
+            SAMPLES["needs_a_fix"]: bad.to_csv(index=False).encode()}
+
+
+def make_samples():
+    for name, data in sample_uploads().items():
+        shutil.rmtree(C.HOSPITALS_DIR / H.slugify(name), ignore_errors=True)       # start clean
+        rep = H.Workspace.create(name).upload(data, "sample.csv")
+        print(f"  {name}: {'blocked by ' + ', '.join(rep.codes()) if not rep.ok else 'checks passed'}")
+
+
+def remove_samples():
+    for name in SAMPLES.values():
+        shutil.rmtree(C.HOSPITALS_DIR / H.slugify(name), ignore_errors=True)
+
+
+# ---------------------------------------------------------------- 2. the app server
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("localhost", 0))
+        return s.getsockname()[1]
+
+
+def start_app(port):
+    proc = subprocess.Popen([sys.executable, "-m", "streamlit", "run", str(ROOT / "app" / "dashboard.py"),
+                             "--server.headless", "true", "--server.port", str(port)],
+                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(60):
+        try:
+            if urllib.request.urlopen(f"http://localhost:{port}/_stcore/health", timeout=2).read() == b"ok":
+                return proc
+        except OSError:
+            time.sleep(1)
+    proc.terminate()
+    raise RuntimeError("The app did not start within 60 seconds.")
+
+
+# ---------------------------------------------------------------- 3-4. drive the app and shoot
+
+def settle(page, text=None):
+    """Wait for `text` to appear and for Streamlit to finish running the page."""
+    page.wait_for_timeout(600)
+    if text:
+        page.get_by_text(text, exact=False).first.wait_for(timeout=120_000)
+    page.wait_for_function("() => !document.querySelector('[data-testid=\"stStatusWidget\"] *')", timeout=120_000)
+    page.wait_for_timeout(1500)
+
+
+OVERFLOW_JS = """() => { const W = document.documentElement.clientWidth; const hits = [];
+  document.querySelectorAll('[data-testid="stMainBlockContainer"] *').forEach(e => {
+    const r = e.getBoundingClientRect(); let a = e.parentElement, clipped = false;
+    while (a) { if (getComputedStyle(a).overflow === 'hidden' && a.getBoundingClientRect().right <= W + 1)
+                  { clipped = true; break; } a = a.parentElement; }
+    if (!clipped && r.width > 0 && r.right > W + 1) hits.push(e.tagName); });
+  return hits.slice(0, 5); }"""
+
+
+def shoot(page, path):
+    """Full-content screenshot. Streamlit scrolls inside its main section, so grow the viewport to fit first."""
+    width = page.viewport_size["width"]
+    height = page.evaluate("() => document.querySelector('[data-testid=\"stMainBlockContainer\"]').scrollHeight") + 40
+    page.set_viewport_size({"width": width, "height": height})
+    page.wait_for_timeout(800)
+    page.screenshot(path=str(path), full_page=True)
+    over = page.evaluate(OVERFLOW_JS)
+    print(f"  {path.relative_to(ROOT)}  ({width}x{height})" + (f"  WIDER THAN PAGE: {over}" if over else ""))
+    return not over
+
+
+def open_hospital(page, url, name):
+    """As a user would: Your data -> type the hospital name -> Open or create -> Forecast."""
+    page.goto(url + "your_data")
+    settle(page, "Your hospital")
+    page.get_by_placeholder("e.g. City General Hospital").fill(name)
+    page.get_by_role("button", name="Open or create").click()
+    settle(page, name)
+    page.get_by_role("link", name="Forecast").click()
+    settle(page)
+
+
+def take_all(url):
+    from playwright.sync_api import sync_playwright
+    ok = True
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        for width in WIDTHS:
+            for case in ("demo_general", "demo_urgent_care", "not_enough_history", "needs_a_fix"):
+                ctx = browser.new_context(viewport={"width": width, "height": 900})
+                page = ctx.new_page()
+                page.goto(url)
+                settle(page, "Start with your data")
+                if case == "demo_general":
+                    page.get_by_role("button", name="Load Demo General Hospital").click()
+                    settle(page, "Why we think so")
+                elif case == "demo_urgent_care":
+                    page.get_by_role("button", name="Demo Urgent Care").click()
+                    settle(page, "Why we think so")
+                else:
+                    open_hospital(page, url, SAMPLES[case])
+                    settle(page, "Not enough history yet" if case == "not_enough_history" else "Your data needs a fix")
+                ok &= shoot(page, OUT / f"{case}_{width}.png")
+                ctx.close()
+        browser.close()
+    return ok
+
+
+def main():
+    try:
+        import playwright  # noqa: F401
+    except ImportError:
+        print("Playwright is not installed. Run:\n  pip install playwright\n  python -m playwright install chromium")
+        return 1
+    OUT.mkdir(parents=True, exist_ok=True)
+    print("Sample workspaces:")
+    make_samples()
+    port = free_port()
+    proc = start_app(port)
+    print(f"App running on port {port}. Screenshots:")
+    try:
+        ok = take_all(f"http://localhost:{port}/")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=30)
+        remove_samples()
+    print("Done: 8 screenshots in docs/screens/." + ("" if ok else " Some pages are wider than the screen: see above."))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

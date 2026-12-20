@@ -108,7 +108,8 @@ flu-surveillance-sandbox/
 ├── reports/phase1_results.md   # Phase 1 tables A-D + D2 + plain-English summary (auto-generated)
 ├── reports/phase2_notes.md     # Phase 2: what the demos say, known limits, surprises
 ├── tests/test_leakage.py   # leakage tests A-D
-├── tests/test_hospital.py  # hospital engine tests H1-H12
+├── tests/test_hospital.py  # hospital engine + UI tests H1-H15
+├── scripts/screenshots.py  # `python run.py screenshots`: app screenshots -> docs/screens/
 ├── notebooks/
 │   └── epidemic_research.ipynb   # research notebook: the evidence behind every design choice
 ├── app/                    # FluWatch Streamlit dashboard
@@ -278,7 +279,8 @@ or `facility_id` column is allowed and ignored.
 
 **Data checks** (`src/hospital_checks.py`): blocking problems (unreadable dates, duplicate weeks, flu-like >
 total, negative numbers, zero totals, patient-level data, fewer than 5 consecutive recent weeks) stop the
-forecast; warnings (gaps, one-week spikes, possible incomplete reporting, stale or future weeks) don't.
+forecast, and **all** of them are reported in one pass; warnings (gaps, one-week spikes, possible incomplete
+reporting, stale or future weeks) don't.
 Gaps of up to 2 weeks are filled by straight-line interpolation and marked as estimated.
 
 **Confidence levels**
@@ -382,7 +384,8 @@ Three pages with a pill navigation and no sidebar:
   the limits.
 
 Without a hospital open, the Forecast page offers **Load Demo General Hospital** in one click. Screenshots at
-1440px and 390px are in `docs/screens/`.
+1440px and 390px are in `docs/screens/`. Regenerate them with `python run.py screenshots`
+(`scripts/screenshots.py`; needs `pip install playwright` and `python -m playwright install chromium` once).
 
 Code: `app/theme.py` (colours, fonts, CSS), `app/components.py` (cards, hero, ring, sparkline, charts),
 `app/workspace_state.py` (open hospital + cached engine results), `app/pages/forecast.py`, `your_data.py`,

@@ -11,6 +11,7 @@
   python run.py phase1 --d2      -> test D2: provisional lines for hospitals with 1-2 seasons (about 10 min)
   python run.py demo-data        -> rebuild the two demo hospitals + their backtest model
   python run.py refresh-national -> rebuild the country-level data after adding newer CDC files to data/raw/
+  python run.py screenshots      -> screenshots of the hospital app (4 cases x 1440/390px) -> docs/screens/
   python run.py hospital --file <csv|xlsx> [--name "..."]   -> check + forecast + backtest a hospital upload
   python run.py hospital --demo general|urgent              -> the same for a demo hospital
 """
@@ -50,7 +51,11 @@ if __name__ == "__main__":
         sys.exit()
 
     from src import predict, train
-    if "refresh-national" in args:
+    if "screenshots" in args:
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
+        import screenshots
+        sys.exit(screenshots.main())
+    elif "refresh-national" in args:
         from src import national
         national.refresh()
     elif "hospital" in args:
