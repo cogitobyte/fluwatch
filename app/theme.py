@@ -78,10 +78,10 @@ button[kind="primary"], button[kind="primaryFormSubmit"], [data-testid="stBaseBu
   background: {INK} !important; color: #FFFFFF !important; border: 1px solid {INK} !important;
 }}
 button[kind="secondary"], button[kind="secondaryFormSubmit"], [data-testid="stBaseButton-secondary"],
-[data-testid="stBaseButton-secondaryFormSubmit"], .stDownloadButton button {{
+[data-testid="stBaseButton-secondaryFormSubmit"] {{
   background: #FFFFFF !important; color: {INK} !important; border: 1px solid {CARD_BORDER} !important;
 }}
-button[kind="secondary"]:hover, .stDownloadButton button:hover {{ border-color: {INK} !important; }}
+button[kind="secondary"]:hover {{ border-color: {INK} !important; }}
 /* a "link" button: plain underlined text, used for "Full history ->" */
 .st-key-fullhist button {{ background: transparent !important; border: none !important; min-height: 28px;
   padding: 0 !important; text-decoration: underline; color: {INK} !important; font-size: 13px; }}
@@ -137,6 +137,26 @@ div[class*="st-key-hero"] {{ border-radius: {R_HERO}px; padding: 32px; min-heigh
   position: relative; overflow: hidden; }}
 div[class*="st-key-hero_lilac"] {{ background: {LILAC}; }}
 div[class*="st-key-hero_fix"] {{ background: #FFFFFF; border: 3px solid {CORAL}; }}
+/* Prepare hero: a keyed container in the band colour (it holds the week toggle), decorative circle via ::before */
+div[class*="st-key-phero"] {{ border-radius: {R_HERO}px; padding: 28px 32px; position: relative; overflow: hidden; }}
+div[class*="st-key-phero"]::before {{ content: ''; position: absolute; top: -110px; right: -70px; width: 320px;
+  height: 320px; border-radius: 50%; }}
+div[class*="st-key-phero"] > div {{ position: relative; z-index: 1; }}
+div[class*="st-key-phero_Normal"] {{ background: {BANDS["Normal"]["fill"]}; }}
+div[class*="st-key-phero_Normal"]::before {{ background: {BANDS["Normal"]["deco"][0]}; }}
+div[class*="st-key-phero_Elevated"] {{ background: {BANDS["Elevated"]["fill"]}; }}
+div[class*="st-key-phero_Elevated"]::before {{ background: {BANDS["Elevated"]["deco"][0]}; }}
+div[class*="st-key-phero_High"] {{ background: {BANDS["High"]["fill"]}; }}
+div[class*="st-key-phero_High"]::before {{ background: {BANDS["High"]["deco"][0]}; }}
+div[class*="st-key-phero"] [data-testid="stButtonGroup"] button {{ border-radius: 999px !important;
+  background: rgba(255,255,255,0.7); border: none; }}
+div[class*="st-key-phero"] [data-testid="stButtonGroup"] button[aria-checked="true"],
+div[class*="st-key-phero"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] {{
+  background: {INK} !important; color: #FFFFFF !important; }}
+div[class*="st-key-phero"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] p {{ color: #FFFFFF !important; }}
+.st-key-prepare_link [data-testid="stPageLink"] a {{ background: transparent; border: none; min-height: 32px; }}
+.st-key-prepare_link [data-testid="stPageLink"] a p {{ color: {PURPLE}; font-weight: 600; text-decoration: underline; }}
+
 div[class*="st-key-wcard"] [data-testid="stVerticalBlock"], div[class*="st-key-lcard"] [data-testid="stVerticalBlock"]
   {{ gap: 10px; }}
 
@@ -150,6 +170,8 @@ div[class*="st-key-wcard"] [data-testid="stVerticalBlock"], div[class*="st-key-l
 .fw-pill {{ display: inline-block; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600;
   white-space: nowrap; }}
 .fw-display {{ font-family: {DISPLAY_FONT}; }}
+.fw-aside {{ font-family: {BODY_FONT}; font-weight: 500; font-size: 15px; color: {INK_SOFT}; letter-spacing: 0;
+  white-space: nowrap; }}
 .fw-hero {{ min-height: 540px; }}                      /* = the right column: ring/visits row + sparkline card */
 .fw-tiles {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }}
 .fw-rowb {{ min-height: 262px; }}                     /* Row B cards share one height */
@@ -163,7 +185,10 @@ div[class*="st-key-wcard_prep"] [data-testid="stCheckbox"] label {{ width: 100% 
   .fw-hero {{ min-height: 0; padding: 24px !important; }}
   .fw-hero .fw-display {{ margin-top: 16px; }}
   .fw-tiles {{ grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }}   /* tiles become rows on phones */
-  .fw-deco-bottom {{ display: none; }}                 /* would show as a pale band under the tile rows */
+  .fw-deco-bottom {{ display: none; }}
+  .st-key-pillnav {{ flex-wrap: nowrap !important; padding: 4px; gap: 0 !important; }}   /* 4 pills on one line */
+  .st-key-pillnav [data-testid="stPageLink"] a {{ padding: 0 11px !important; min-height: 34px; }}
+  .st-key-pillnav [data-testid="stPageLink"] a p {{ font-size: 13px; white-space: nowrap; }}                 /* would show as a pale band under the tile rows */
   .fw-grid2 {{ grid-template-columns: 1fr; }}
   .fw-tile {{ display: flex; justify-content: space-between; align-items: center; padding: 12px 16px !important; }}
   .fw-rowb, .fw-tall {{ min-height: 0; }}

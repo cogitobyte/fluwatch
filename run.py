@@ -11,7 +11,7 @@
   python run.py phase1 --d2      -> test D2: provisional lines for hospitals with 1-2 seasons (about 10 min)
   python run.py demo-data        -> rebuild the two demo hospitals + their backtest model
   python run.py refresh-national -> rebuild the country-level data after adding newer CDC files to data/raw/
-  python run.py screenshots      -> screenshots of the hospital app (4 cases x 1440/390px) -> docs/screens/
+  python run.py screenshots      -> screenshots of the hospital app (8 cases x 1440/390px) -> docs/screens/
   python run.py hospital --file <csv|xlsx> [--name "..."]   -> check + forecast + backtest a hospital upload
   python run.py hospital --demo general|urgent              -> the same for a demo hospital
 """
@@ -35,13 +35,15 @@ def run_app():
 
 
 def run_tests():
-    from tests import test_hospital, test_leakage
+    from tests import test_hospital, test_leakage, test_prepare
     print("=== Leakage tests ===")
     for name, test in test_leakage.ALL_TESTS:
         test()
         print(f"Test {name}: PASS")
     print("=== Hospital engine tests ===")
     test_hospital.run_all()
+    print("=== Prepare tests ===")
+    test_prepare.run_all()
 
 
 if __name__ == "__main__":

@@ -162,6 +162,8 @@ with c1, st.container(key="wcard_prep"):
             f"<div class='fw-small'>{G.HEALTH_TEAM[tier]['title']}</div>")
     for k, text in zip(keys, items):
         st.checkbox(text, key=k)
+    with st.container(key="prepare_link", horizontal=True, horizontal_alignment="right"):
+        st.page_link("pages/prepare.py", label="See what to prepare →")
 with c2, st.container(key="wcard_health"):
     chip, bg, fg = K.check_status(report)
     last = series["week_start_date"].iloc[-1]

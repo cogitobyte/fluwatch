@@ -19,7 +19,7 @@ import theme as T
 
 DISPLAY_TO_INTERNAL = {"Normal": "Low", "Elevated": "Medium", "High": "High"}
 RANK = {"Normal": 0, "Elevated": 1, "High": 2}
-PAGES = [("Forecast", "pages/forecast.py"), ("Your data", "pages/your_data.py"),
+PAGES = [("Forecast", "pages/forecast.py"), ("Prepare", "pages/prepare.py"), ("Your data", "pages/your_data.py"),
          ("How it works", "pages/how_it_works.py")]
 
 
@@ -58,8 +58,8 @@ def outlook(f):
     """Where the forecast is heading from next week to the week after: 'up', 'down' or 'flat'.
     Compares the probability-weighted band of the two forecast weeks (h2 vs h1), so it is about the
     NEXT weeks, never about this week. The hero line and the in-2-weeks arrow both use it, so they agree."""
-    d = expected_rank(f.horizons[1].probabilities) - expected_rank(f.horizons[0].probabilities)
-    return "up" if d > 0.05 else "down" if d < -0.05 else "flat"
+    from src.prepare import outlook as engine_outlook          # one definition, shared with the engine
+    return engine_outlook(f.horizons[0].probabilities, f.horizons[1].probabilities)
 
 
 ARROW = {"up": "↗", "down": "↘", "flat": "→"}
@@ -137,7 +137,7 @@ def hero(f):
                 f"white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>{value}</div></div>")
 
     tiles = (tile("Now", f.band_now) + tile("Next week", f"{100 * h1.chance:.0f}% sure", dark=True)
-             + tile("In 2 weeks", f"{h2.band} <span style='font-family:{T.BODY_FONT}'>{ARROW[direction]}</span>"))
+             + tile("In 2 weeks", f"{h2.band} <span class='fw-aside' style='font-size:inherit;color:inherit'>{ARROW[direction]}</span>"))
     return f"""
 <div class='fw-hero' style='position:relative;overflow:hidden;background:{b["fill"]};border-radius:{T.R_HERO}px;
             box-sizing:border-box;padding:28px;display:flex;flex-direction:column;color:{b["text"]}'>
@@ -471,3 +471,239 @@ def backtest_strip(bt, weeks=78):
         colorscale=[[0, c[0]], [0.33, c[0]], [0.34, c[1]], [0.66, c[1]], [0.67, c[2]], [1, c[2]]],
         customdata=[tl["band"], tl["forecast_1wk_before"]], hovertemplate="%{x|%d %b %Y}: %{customdata}<extra></extra>"))
     return _style(fig, 150)
+
+
+# ================================================================ Phase 3: Prepare page
+
+def _icon(paths):
+    svg = (f"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' "
+           f"stroke='{T.INK}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{paths}</svg>")
+    return svg_img(svg, "", "width:24px;height:24px")
+
+
+ICONS = {   # simple line icons (inline SVG via <img>, no emoji)
+    "beds": _icon("<path d='M3 18V7'/><path d='M3 14h18v4'/><path d='M21 14v-2a3 3 0 0 0-3-3h-7v5'/>"
+                  "<circle cx='7' cy='11' r='2'/>"),
+    "staff": _icon("<circle cx='9' cy='8' r='3'/><path d='M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6'/>"
+                   "<circle cx='17' cy='9' r='2.5'/><path d='M16 14.2c2.8.3 5 2.7 5 5.8'/>"),
+    "medicines": _icon("<rect x='3' y='9' width='18' height='6' rx='3' transform='rotate(-45 12 12)'/>"
+                       "<path d='M9.5 9.5l5 5'/>"),
+    "vaccines": _icon("<path d='M18 2l4 4'/><path d='M16 4l4 4'/><path d='M19 7L8.5 17.5 5 19l1.5-3.5L17 5'/>"
+                      "<path d='M10 9l5 5'/><path d='M2 22l3-3'/>"),
+}
+
+RESOURCE_SETTINGS_GROUPS = {"beds": ["Beds"], "staff": ["Beds", "Staff"], "medicines": ["Medicines and tests"],
+                            "vaccines": ["Vaccines"]}
+
+
+def num(x):
+    """5.0 -> '5', 5.5 -> '5.5', 1200 -> '1,200'."""
+    return f"{x:,.1f}".rstrip("0").rstrip(".")
+
+
+def extra_text(q, unit):
+    """'+5 nurse hours a day' or 'About normal'."""
+    return "About normal" if q.about_normal() else f"+{num(q.extra())} {unit}"
+
+
+def range_bar(q, unit):
+    """Range of the EXTRA (low to high visits), with the likely value marked. Negative ends read 'normal'."""
+    lo, mid, hi = (max(q.extra(w), 0) for w in ("low", "likely", "high"))
+    if lo == hi:
+        return (f"<div class='fw-small' style='margin-top:8px'>"
+                f"{'About normal' if hi == 0 else '+' + num(hi) + ' ' + (unit[:-1] if unit.endswith('s') and hi == 1 else unit)}"
+                f" whether the week is quieter or busier "
+                f"than expected.</div>")
+    top = max(hi, 1)
+    left, right, mark = 100 * lo / top, 100 * hi / top, 100 * mid / top
+    ends = (f"<div class='fw-small' style='display:flex;justify-content:space-between;margin-top:6px'>"
+            f"<span>{'normal' if lo == 0 else '+' + num(lo)}</span><span>likely +{num(mid)}</span>"
+            f"<span>+{num(hi)} {unit}</span></div>")
+    return (f"<div style='position:relative;height:14px;border-radius:999px;background:{T.LILAC_SOFT};margin-top:10px'>"
+            f"<div style='position:absolute;left:{left:.1f}%;width:{max(right - left, 2):.1f}%;top:0;bottom:0;"
+            f"border-radius:999px;background:{T.LILAC}'></div>"
+            f"<div style='position:absolute;left:calc({mark:.1f}% - 9px);top:-3px;width:18px;height:20px;"
+            f"border-radius:999px;background:{T.INK}'></div></div>" + ends)
+
+
+TONE = {"ok": (T.MINT, T.BANDS["Normal"]["text"]), "warn": (T.YELLOW, T.INK), "bad": (T.HIGH_TRACK, "#8A2414")}
+
+
+def status_chip(text, tone):
+    bg, fg = TONE.get(tone, (T.LILAC, T.LILAC_TEXT))
+    return pill(esc(text), bg, fg, extra="font-size:14px;padding:7px 14px")
+
+
+def card_head(res):
+    chips = status_chip(res.status, res.status_tone) if res.ready else ""
+    if res.key == "vaccines" and res.ready:
+        w = res.extra_info["weeks_of_stock"]
+        weeks = "plenty of stock" if w == float("inf") else f"Stock for about {num(round(w))} week{'s' if round(w) != 1 else ''}"
+        chips += " " + status_chip(weeks, "bad" if w < 1 else "warn" if w < 2 else "ok")
+    return (f"<div style='display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap'>"
+            f"<div style='display:flex;align-items:center;gap:10px'>{ICONS[res.key]}"
+            f"<span class='fw-title' style='margin:0'>{res.title}</span></div>"
+            f"<div style='display:flex;gap:6px;flex-wrap:wrap'>{chips}</div></div>")
+
+
+def big_line(text, small=""):
+    tail = f" <span class='fw-aside'>{small}</span>" if small else ""
+    return (f"<div class='fw-display' style='font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-0.03em;"
+            f"margin-top:16px'>{text}{tail}</div>")
+
+
+def resource_body(res):
+    """The HTML inside a ready resource card: big extra number(s), range bar(s), totals."""
+    if res.key == "beds":
+        q = res.quantities[0]
+        return (big_line(extra_text(q, "bed" if q.extra() == 1 else "beds")) + range_bar(q, "beds")
+                + f"<div class='fw-small' style='margin-top:10px'>About {num(q.total())} flu bed"
+                  f"{'s' if q.total() != 1 else ''} in use (normal week: about {num(round_normal(q))}).</div>")
+    if res.key == "staff":
+        nurse, clin = res.quantities
+        shifts = res.extra_info["shifts"]
+        small = f"(≈ +{num(shifts)} shift{'s' if shifts != 1 else ''})" if not nurse.about_normal() else ""
+        return (big_line(extra_text(nurse, "nurse hours a day"), small) + range_bar(nurse, "h")
+                + big_line(extra_text(clin, "clinician hours a week")) + range_bar(clin, "h")
+                + f"<div class='fw-small' style='margin-top:10px'>In total about {num(nurse.total())} nurse hours a day "
+                  f"and {num(clin.total())} clinician hours a week for flu.</div>")
+    if res.key == "medicines":
+        kits, av = res.quantities
+        return (big_line(extra_text(kits, "test kits")) + range_bar(kits, "kits")
+                + big_line(extra_text(av, "antiviral courses")) + range_bar(av, "courses")
+                + f"<div class='fw-small' style='margin-top:10px'>In total about {num(kits.total())} test kits and "
+                  f"{num(av.total())} antiviral courses a week.</div>")
+    v = res.extra_info
+    return (big_line(f"{num(v['staff_doses'])} staff doses to go")
+            + big_line(f"{num(v['patient_doses_week'])} patient doses a week")
+            + "<div class='fw-small' style='margin-top:10px'>Vaccine needs don't change with the forecast; "
+              "only how urgent they are.</div>")
+
+
+def round_normal(q):
+    from src.prepare import round_step
+    return round_step(q.normal, q.step)
+
+
+def checklist_number(resource_key, plan):
+    """The number attached to a checklist item, or '' (e.g. 'about +14 test kits vs a normal week')."""
+    res = plan.resources.get(resource_key) if resource_key else None
+    if res is None or not res.ready:
+        return ""
+    if resource_key == "beds":
+        q = res.quantities[0]
+        return "about normal" if q.about_normal() else f"about +{num(q.extra())} bed{'s' if q.extra() != 1 else ''} · {res.status}"
+    if resource_key == "staff":
+        n, c = res.quantities
+        return f"{extra_text(n, 'nurse h a day').lower()}, {extra_text(c, 'clinician h a week').lower()} vs normal"
+    if resource_key == "medicines":
+        k, a = res.quantities
+        return f"{extra_text(k, 'test kits').lower()}, {extra_text(a, 'antiviral courses').lower()} vs normal"
+    v = res.extra_info
+    return f"{num(v['staff_doses'])} staff doses to go"
+
+
+def prepare_hero_text(plan):
+    """(headline, multiple line or '', line, small) for the Prepare hero."""
+    extra = plan.extra_visits
+    head = "About normal" if extra is None or extra <= 0 else f"+{num(extra)} flu visits"
+    mult = plan.multiple
+    show_mult = mult is not None and not (plan.band == "Normal" and mult < 1.2)
+    line = ("About a normal week. Keep routine stock." if plan.band == "Normal"
+            else "Expect a busier week than normal. Here's what to ready.")
+    v = plan.visits
+    small = f"{num(v['low'])}–{num(v['high'])} flu-like visits expected"
+    if plan.baseline is not None:
+        small += f" · normal is about {num(round(plan.baseline))}"
+    return head, (f"about {mult:.1f}× a normal week" if show_mult else ""), line, small
+
+
+# ---------------------------------------------------------------- weekly brief (one page, prints to PDF)
+
+def _font_face():
+    from pathlib import Path
+    d = Path(__file__).resolve().parent / "static" / "fonts"
+    out = ""
+    for fam, f in (("Unbounded", "unbounded-latin.woff2"), ("Outfit", "outfit-latin.woff2")):
+        b64 = base64.b64encode((d / f).read_bytes()).decode("ascii")
+        out += (f"@font-face{{font-family:'{fam}';font-weight:100 900;"
+                f"src:url(data:font/woff2;base64,{b64}) format('woff2');}}")
+    return out
+
+
+def weekly_brief(ws, f, plans, tier_title, items, data_to):
+    """A self-contained one-page HTML brief (fonts embedded, print stylesheet)."""
+    p1, p2 = plans[1], plans[2]
+
+    def res_row(key, title):
+        cells = []
+        for p in (p1, p2):
+            r = p.resources[key]
+            if not r.ready:
+                cells.append("<td class='muted'>Add your numbers</td>")
+                continue
+            if key == "vaccines":
+                v = r.extra_info
+                cells.append(f"<td><b>{num(v['staff_doses'])}</b> staff doses to go · <b>{num(v['patient_doses_week'])}</b> "
+                             f"patient doses a week<br><span class='muted'>{esc(r.status)}</span></td>")
+                continue
+            parts = []
+            for qq in r.quantities:
+                lo, hi = max(qq.extra('low'), 0), max(qq.extra('high'), 0)
+                unit = "bed" if qq.label == "beds" and qq.extra() == 1 else qq.label
+                rng = f"+{num(hi)} in every case" if lo == hi else f"range +{num(lo)} to +{num(hi)}"
+                parts.append(f"<b>{esc(extra_text(qq, unit))}</b> <span class='muted'>({rng}; "
+                             f"total about {num(qq.total())})</span>")
+            cells.append("<td>" + "<br>".join(parts) + f"<br><span class='muted'>{esc(r.status)}</span></td>")
+        return f"<tr><th>{title}</th>{''.join(cells)}</tr>"
+
+    def outlook_cell(p):
+        head, mult, _, small = prepare_hero_text(p)
+        return (f"<td><div class='band' style='background:{T.BANDS[p.band]['fill']};color:{T.BANDS[p.band]['text']}'>"
+                f"{p.band}</div><b>{head}</b>{' · ' + mult if mult else ''}<br><span class='muted'>{small}</span></td>")
+
+    demo_note = "<p class='pill'>Demo settings: replace with yours</p>" if p1.demo_settings else ""
+    check = "".join(f"<li>☐ {esc(t)}{' — ' + esc(n) if n else ''}</li>" for t, n in items)
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>FluWatch weekly brief: {esc(ws.name)}</title>
+<style>{_font_face()}
+@page {{ size: A4; margin: 14mm; }}
+body {{ font-family: 'Outfit', system-ui, sans-serif; color: {T.INK}; background: #fff; margin: 0; padding: 28px;
+       font-size: 14px; line-height: 1.4; }}
+.wrap {{ max-width: 860px; margin: 0 auto; }}
+h1, h2, .display {{ font-family: 'Unbounded', 'Outfit', sans-serif; letter-spacing: -0.03em; }}
+h1 {{ font-size: 26px; margin: 0; }} h2 {{ font-size: 16px; margin: 22px 0 8px; }}
+.top {{ display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid {T.INK};
+        padding-bottom: 12px; }}
+.logo {{ display: flex; align-items: center; gap: 10px; }}
+.muted {{ color: {T.INK_SOFT}; font-size: 12.5px; }}
+table {{ width: 100%; border-collapse: collapse; }}
+th, td {{ text-align: left; vertical-align: top; padding: 9px 8px; border-bottom: 1px solid {T.CARD_BORDER}; }}
+thead th {{ font-size: 12.5px; color: {T.INK_SOFT}; font-weight: 600; }}
+tbody th {{ width: 150px; font-family: 'Unbounded', sans-serif; font-size: 13px; }}
+.band {{ display: inline-block; border-radius: 999px; padding: 3px 12px; font-weight: 700; font-size: 12.5px;
+         margin: 0 8px 4px 0; }}
+.pill {{ display: inline-block; background: {T.LILAC}; color: {T.LILAC_TEXT}; border-radius: 999px;
+         padding: 4px 12px; font-size: 12.5px; margin: 10px 0 0; }}
+ul {{ list-style: none; padding: 0; margin: 0; }} li {{ padding: 5px 0; }}
+.foot {{ margin-top: 26px; padding-top: 10px; border-top: 1px solid {T.CARD_BORDER}; font-size: 12px;
+         color: {T.INK_SOFT}; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }}
+@media print {{ body {{ padding: 0; }} }}
+@media (max-width: 600px) {{ body {{ padding: 16px; font-size: 13px; }} tbody th {{ width: 78px; font-size: 11.5px; }}
+  th, td {{ padding: 8px 5px; }} }}
+</style></head><body><div class="wrap">
+<div class="top"><div class="logo">{svg_img(LOGO_SVG, 'FluWatch', 'width:34px;height:34px')}
+<span class="display" style="font-weight:800;font-size:22px">fluwatch</span></div>
+<div style="text-align:right"><b>{esc(ws.name)}</b><br><span class="muted">Weekly brief · data to {day(data_to)}</span></div></div>
+{demo_note}
+<h2>Outlook</h2>
+<table><thead><tr><th></th><th>Next week · {week_range(p1.week_start)}</th><th>Week after · {week_range(p2.week_start)}</th></tr></thead>
+<tbody><tr><th>Flu-like visits</th>{outlook_cell(p1)}{outlook_cell(p2)}</tr></tbody></table>
+<h2>What to get ready (extra vs a normal week)</h2>
+<table><thead><tr><th></th><th>Next week</th><th>Week after</th></tr></thead><tbody>
+{res_row('beds', 'Beds')}{res_row('staff', 'Staff')}{res_row('medicines', 'Medicines and tests')}{res_row('vaccines', 'Vaccines')}
+</tbody></table>
+<h2>Checklist: {esc(tier_title)}</h2><ul>{check}</ul>
+<div class="foot"><span>Planning estimates from your own settings. Not orders, not a diagnosis.</span>
+<span>Confidence: {esc(f.confidence)} · {"Demo data, built from real public surveillance data." if ws.is_demo else "Weekly totals only, never patient data."}</span></div>
+</div></body></html>"""

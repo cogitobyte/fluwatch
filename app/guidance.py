@@ -144,6 +144,15 @@ PREP_SHORT = {
     ],
 }
 
+# Which Prepare-page resource each short item is about, so the Prepare page can attach its number
+# (e.g. "Check flu test kits and antivirals: +14 test kits, +7 antiviral courses vs normal").
+PREP_RESOURCE = {
+    "Review staff rosters for the next 2 weeks": "staff",
+    "Check flu test kits and antivirals": "medicines",
+    "Plan your vaccination dates": "vaccines",
+    "Start your surge plan": "beds",
+}
+
 # ---------------------------------------------------------------------------
 # Alerts: wording per recipient group and tier (no quantities, ever)
 # ---------------------------------------------------------------------------

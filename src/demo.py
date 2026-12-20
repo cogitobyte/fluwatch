@@ -35,6 +35,17 @@ DEMOS = {
     "urgent": {"name": "Demo Urgent Care", "file": "demo_urgent_care.csv", "weekly_total": 600,
                "share_scale": 1.4, "first_season": "2025-26", "seed": 2025},
 }
+# Example Prepare-page settings for the demo hospitals ONLY (saved with "demo": true; src/prepare.py never loads
+# them for a non-demo workspace). Plausible, round numbers; the page shows "Demo settings: replace with yours".
+DEMO_SETTINGS = {
+    "general": {"admit_pct": 8, "stay_days": 4, "beds_available": 6, "patients_per_nurse": 5, "shifts_per_day": 3,
+                "minutes_per_visit": 15, "tested_pct": 60, "antiviral_pct": 30, "staff_total": 400,
+                "staff_vaccinated_pct": 55, "offered_pct": 10, "accept_pct": 40, "doses_in_stock": 150},
+    "urgent": {"admit_pct": 5, "stay_days": 2, "beds_available": 3, "patients_per_nurse": 5, "shifts_per_day": 3,
+               "minutes_per_visit": 12, "tested_pct": 60, "antiviral_pct": 30, "staff_total": 120,
+               "staff_vaccinated_pct": 55, "offered_pct": 10, "accept_pct": 40, "doses_in_stock": 60},
+}
+
 README = """# Demo hospitals
 
 Demo data, built from real CDC ILINet regional data, scaled to hospital size. Not a real hospital.
@@ -135,6 +146,8 @@ def load_demo(key, root=None):
     snap = (C.DEMO_DIR / d["file"].replace(".csv", "_national.csv")).relative_to(C.ROOT).as_posix()
     ws = Workspace.create(d["name"], root=root, demo=key, national_snapshot=snap, note=DEMO_UI_NOTE)
     ws.upload(C.DEMO_DIR / d["file"], d["file"])
+    from .prepare import save_settings
+    save_settings(ws, DEMO_SETTINGS[key], demo=True)            # example settings, marked as demo
     return ws
 
 

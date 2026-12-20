@@ -31,6 +31,7 @@ FOOTER = ("FluWatch demo · built on CDC ILINet aggregate data · population-lev
 # ---------------------------------------------------------------------------
 MAIN = [
     st.Page("pages/forecast.py", title="Forecast", icon=":material/partly_cloudy_day:", default=True),
+    st.Page("pages/prepare.py", title="Prepare", icon=":material/inventory_2:"),
     st.Page("pages/your_data.py", title="Your data", icon=":material/upload_file:"),
     st.Page("pages/how_it_works.py", title="How it works", icon=":material/help:"),
 ]

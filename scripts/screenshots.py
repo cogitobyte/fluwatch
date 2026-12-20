@@ -1,4 +1,5 @@
-"""Screenshots of the hospital app for the 4 UI v4 cases at 1440px and 390px -> docs/screens/.
+"""Screenshots of the hospital app at 1440px and 390px -> docs/screens/:
+the 4 Forecast cases (UI v4) and the 4 Prepare cases (Phase 3).
 
     python run.py screenshots            (same as: python scripts/screenshots.py)
 
@@ -7,10 +8,12 @@ Needs Playwright with Chromium (a development tool, not needed to run the app):
     python -m playwright install chromium
 
 What it does:
-  1. builds two crafted uploads from the committed demo data and saves them in two sample workspaces:
+  1. builds three uploads from the committed demo data and saves them in sample workspaces:
        - "Sample Community Clinic": 20 weeks inside one season          -> "Not enough history yet" hero
        - "Sample Test Hospital": a duplicated week, flu-like > total and a negative count
                                                                         -> "Your data needs a fix" hero (3 problems)
+       - "Sample City Hospital": a real (non-demo) workspace with the Demo General weeks and NO settings
+                                                                        -> Prepare's "Add your numbers" cards
   2. starts the app on a free local port (its own server, stopped at the end)
   3. drives the real app in Chromium like a user (demo buttons, typing the hospital name, the pill nav)
   4. saves a full-content screenshot per case and width, and reports anything wider than the page
@@ -33,7 +36,8 @@ from src import hospital as H        # noqa: E402
 
 OUT = ROOT / "docs" / "screens"
 WIDTHS = (1440, 390)
-SAMPLES = {"not_enough_history": "Sample Community Clinic", "needs_a_fix": "Sample Test Hospital"}
+SAMPLES = {"not_enough_history": "Sample Community Clinic", "needs_a_fix": "Sample Test Hospital",
+           "prepare_no_settings": "Sample City Hospital"}
 
 
 # ---------------------------------------------------------------- 1. sample workspaces
@@ -47,7 +51,8 @@ def sample_uploads():
     bad.loc[9, "flu_like_visits"] = -4                                              # a negative count
     bad = pd.concat([bad, bad.iloc[[7]]], ignore_index=True)                        # a duplicated week
     return {SAMPLES["not_enough_history"]: short.to_csv(index=False).encode(),
-            SAMPLES["needs_a_fix"]: bad.to_csv(index=False).encode()}
+            SAMPLES["needs_a_fix"]: bad.to_csv(index=False).encode(),
+            SAMPLES["prepare_no_settings"]: (C.DEMO_DIR / "demo_general_hospital.csv").read_bytes()}
 
 
 def make_samples():
@@ -123,8 +128,29 @@ def open_hospital(page, url, name):
     page.get_by_placeholder("e.g. City General Hospital").fill(name)
     page.get_by_role("button", name="Open or create").click()
     settle(page, name)
-    page.get_by_role("link", name="Forecast").click()
+    page.get_by_role("link", name="Forecast", exact=True).click()
     settle(page)
+
+
+def go_prepare(page):
+    page.get_by_role("link", name="Prepare", exact=True).click()
+    settle(page, "Your prep checklist")
+
+
+def shoot_brief(page, browser, width, path):
+    """Download the weekly brief through the real button, open the file and screenshot it."""
+    with page.expect_download() as dl:
+        page.get_by_role("button", name="Download weekly brief").click()
+    file = OUT / "_brief.html"
+    dl.value.save_as(str(file))
+    ctx = browser.new_context(viewport={"width": width, "height": 900})
+    brief = ctx.new_page()
+    brief.goto(file.as_uri())
+    brief.wait_for_timeout(1200)
+    brief.screenshot(path=str(path), full_page=True)
+    print(f"  {path.relative_to(ROOT)}  (downloaded brief)")
+    ctx.close()
+    file.unlink()
 
 
 def take_all(url):
@@ -133,21 +159,28 @@ def take_all(url):
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for width in WIDTHS:
-            for case in ("demo_general", "demo_urgent_care", "not_enough_history", "needs_a_fix"):
+            for case in ("demo_general", "demo_urgent_care", "not_enough_history", "needs_a_fix",
+                         "prepare_demo_general", "prepare_demo_urgent_care", "prepare_no_settings", "weekly_brief"):
                 ctx = browser.new_context(viewport={"width": width, "height": 900})
                 page = ctx.new_page()
                 page.goto(url)
                 settle(page, "Start with your data")
-                if case == "demo_general":
+                if case in ("demo_general", "prepare_demo_general", "weekly_brief"):
                     page.get_by_role("button", name="Load Demo General Hospital").click()
                     settle(page, "Why we think so")
-                elif case == "demo_urgent_care":
+                elif case in ("demo_urgent_care", "prepare_demo_urgent_care"):
                     page.get_by_role("button", name="Demo Urgent Care").click()
                     settle(page, "Why we think so")
                 else:
                     open_hospital(page, url, SAMPLES[case])
-                    settle(page, "Not enough history yet" if case == "not_enough_history" else "Your data needs a fix")
-                ok &= shoot(page, OUT / f"{case}_{width}.png")
+                    settle(page, {"not_enough_history": "Not enough history yet", "needs_a_fix": "Your data needs a fix",
+                                  "prepare_no_settings": "Why we think so"}[case])
+                if case.startswith("prepare") or case == "weekly_brief":
+                    go_prepare(page)
+                if case == "weekly_brief":
+                    shoot_brief(page, browser, width, OUT / f"{case}_{width}.png")
+                else:
+                    ok &= shoot(page, OUT / f"{case}_{width}.png")
                 ctx.close()
         browser.close()
     return ok
@@ -171,7 +204,7 @@ def main():
         proc.terminate()
         proc.wait(timeout=30)
         remove_samples()
-    print("Done: 8 screenshots in docs/screens/." + ("" if ok else " Some pages are wider than the screen: see above."))
+    print("Done: 16 screenshots in docs/screens/." + ("" if ok else " Some pages are wider than the screen: see above."))
     return 0 if ok else 1
 
 

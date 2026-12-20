@@ -100,15 +100,18 @@ flu-surveillance-sandbox/
 │   ├── national.py         #   Phase 2: country-level flu signal (bundled -> cache -> fetch)
 │   ├── hospital_checks.py  #   Phase 2: upload checks (DataCheckReport)
 │   ├── hospital.py         #   Phase 2: workspaces, own/provisional lines, forecast, backtest, CLI
-│   └── demo.py             #   Phase 2: demo hospitals + their backtest model
+│   ├── demo.py             #   Phase 2: demo hospitals + their backtest model (+ demo settings)
+│   └── prepare.py          #   Phase 3: Prepare page engine (settings, baseline, formulas)
 ├── models/
 │   ├── flu/                # location-free model (Phase 1): model_h1/h2.joblib + model_card.json,
 │   │                       #   backtest_demo_h1/h2.joblib (demo backtest model, never saw the demo source)
 │   └── model_h1.joblib ... # LEGACY state model (still used by the dashboard until Phase 2)
 ├── reports/phase1_results.md   # Phase 1 tables A-D + D2 + plain-English summary (auto-generated)
 ├── reports/phase2_notes.md     # Phase 2: what the demos say, known limits, surprises
+├── reports/phase3_notes.md     # Phase 3: Prepare page: demo numbers, assumptions, limits
 ├── tests/test_leakage.py   # leakage tests A-D
 ├── tests/test_hospital.py  # hospital engine + UI tests H1-H15
+├── tests/test_prepare.py   # Prepare page engine tests P1-P11
 ├── scripts/screenshots.py  # `python run.py screenshots`: app screenshots -> docs/screens/
 ├── notebooks/
 │   └── epidemic_research.ipynb   # research notebook: the evidence behind every design choice
@@ -315,6 +318,62 @@ python run.py refresh-national                      # after adding newer CDC fil
 Workspaces are saved in `data/hospitals/<name>/` (not committed to git): `profile.json`, `weekly.csv`,
 `uploads/` (original files with a timestamp) and `checks.json`.
 
+### 🧰 Prepare page (Phase 3)
+
+**Prepare** turns the forecast into what to get ready for the next 1–2 weeks: **beds, staff, medicines and
+tests, vaccines**. These are **planning estimates from the hospital's own settings**: always ranges, and the
+main number is always **extra vs a normal week** (the total is in small text). They are never orders.
+
+**Normal week** (`baseline_visits`): the median flu-like visits over the hospital's Normal-band weeks in the
+last 52 weeks. With fewer than 8 such weeks, it is the median of all observed weeks below the current normal
+(epidemic) line, and the page says so. Estimated (gap-filled) weeks never count.
+
+**Your numbers** (saved in `data/hospitals/<name>/settings.json`). There are **no invented defaults**. A card
+whose numbers are missing shows "Add your numbers to see this". The only pre-filled value is **3 shifts a day**
+(labelled, editable). The demo hospitals get example numbers marked `"demo": true`, shown with a
+"Demo settings: replace with yours" pill. They are never loaded for a real workspace.
+
+| Group | Setting | Unit | Demo General | Demo Urgent Care |
+|---|---|---|---|---|
+| Beds | Flu-like visits admitted | % | 8 | 5 |
+| Beds | Average stay of a flu admission | days | 4 | 2 |
+| Beds | Flu beds normally available | beds | 6 | 3 |
+| Staff | Patients per nurse per shift (wards) | patients | 5 | 5 |
+| Staff | Nurse shifts per day | shifts | 3 | 3 |
+| Staff | Clinician minutes per flu-like visit (OPD/ER) | minutes | 15 | 12 |
+| Medicines and tests | Flu-like visits tested for flu | % | 60 | 60 |
+| Medicines and tests | Flu-like visits given antivirals | % | 30 | 30 |
+| Vaccines | Total staff | people | 400 | 120 |
+| Vaccines | Staff already vaccinated this season | % | 55 | 55 |
+| Vaccines | Visitors offered a flu shot | % | 10 | 10 |
+| Vaccines | Offers accepted | % | 40 | 40 |
+| Vaccines | Vaccine doses in stock | doses | 150 | 60 |
+
+**Formulas** (`src/prepare.py`). They are applied to the low / likely / high flu-like visits **V** and to the
+normal week **V₀**. Extra = value(V) − value(V₀), shown as "about normal" when it rounds to 0 or less:
+
+| Number | Formula |
+|---|---|
+| Admissions per week | A = V × admitted% |
+| Beds in use (week average) | B = A × stay days ÷ 7 |
+| Bed fit | B(high) vs beds available: **Fits**, **Tight** (above 85%), or **Short by N** |
+| Nurse hours per day | B × 24 ÷ patients per nurse, shown with "≈ +X shifts" (X = extra hours ÷ (24 ÷ shifts a day, to 0.1)) |
+| Clinician hours per week | V × minutes per visit ÷ 60 |
+| Flu test kits per week | V × tested% |
+| Antiviral courses per week | V × antivirals% |
+| Staff vaccine doses to go | staff × (100% − vaccinated%) |
+| Patient vaccine doses per week | total visits × offered% × accepted% |
+| Weeks of vaccine stock | stock ÷ (patient doses a week + staff doses to go ÷ 2) |
+
+Vaccine numbers don't scale with the forecast. Only their urgency does: **Push vaccination now** if either
+week is Elevated or High, or the outlook is rising; otherwise **Keep offering**. Numbers are calculated
+unrounded and rounded only for display (whole numbers; hours to 0.5). Each card has a **How we got this**
+toggle that shows the formula with the hospital's own numbers.
+
+The page also has the prep checklist with numbers attached (shared with Forecast), the settings form, and a
+**Download weekly brief** button: one self-contained HTML page with the fonts embedded, which prints to PDF.
+Notes, assumptions and limits are in `reports/phase3_notes.md`.
+
 ### 🔄 Refreshing the country-level data
 
 The hospital forecast needs the **country-level flu signal** for each week. It is built from CDC files in
@@ -375,10 +434,12 @@ here are kept as **legacy views**, reachable only from the small "Legacy views" 
 
 ### UI v4: the hospital app ("pastel bento", `UI_SPEC_V4.md`)
 
-Three pages with a pill navigation and no sidebar:
+Four pages with a pill navigation and no sidebar (Prepare added in Phase 3, see below):
 - **Forecast** (home): a bento screen. The hero shows next week's band in its colour, and the other cards show
   the chance of High in 2 weeks, the expected flu-like visits, the last 12 weeks plus the forecast, why, the
   report card (backtest), the confidence and the prep checklist.
+- **Prepare**: beds, staff, medicines and tests, and vaccines to get ready, from the hospital's own numbers
+  (see "Prepare page" above).
 - **Your data**: workspace, add one week / upload file, the data check and the full history.
 - **How it works**: what the lines are, what is predicted, how it was tested, where the data comes from, and
   the limits.
