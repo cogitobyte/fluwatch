@@ -118,6 +118,7 @@ flu-surveillance-sandbox/
 ├── tests/test_hospital.py  # hospital engine + UI tests H1-H15
 ├── tests/test_prepare.py   # Prepare page engine tests P1-P13
 ├── tests/test_storage.py   # local vs cloud storage tests S1-S7
+├── tests/test_data_in.py   # data-in flow, Home and step bar tests D1-D10
 ├── DEPLOY.md               # step by step: public link on Streamlit Community Cloud
 ├── scripts/screenshots.py  # `python run.py screenshots`: app screenshots -> docs/screens/
 ├── notebooks/
@@ -312,10 +313,11 @@ beat both.
 size. Not a real hospital.* **Demo General Hospital** (~1,000 visits/week, 4+ seasons → own lines, High
 confidence) and **Demo Urgent Care** (~600 visits/week, ER-heavy, 1 season → provisional lines, Reduced).
 Each is pinned to the country-level snapshot it was built with, so it behaves the same on any day and
-offline. Their backtest uses a model that never saw their source data.
+offline. Their backtest uses a model that never saw their source data. In the app they are the two
+**sample files** in Step 1 (Upload); a downloaded sample uploaded again through the drop box is a normal file.
 
 ```bash
-python run.py app                                   # the app opens on "Forecast"
+python run.py app                                   # the app opens on Home
 python run.py hospital --file my_weeks.csv --name "City General Hospital"
 python run.py hospital --demo general               # or: --demo urgent
 python run.py demo-data                             # rebuild the demo hospitals and their backtest model
@@ -444,34 +446,58 @@ serving weeks after 22 Sept 2026 (see `reports/phase2_notes.md`). To refresh:
 
 ## 🖥️ Dashboard: FluWatch
 
-**FluWatch** opens on the hospital **Forecast** page (UI v4, below). The original state-based pages described
-here are kept as **legacy views**, reachable only from the small "Legacy views" link at the bottom of
-*How it works*.
+**FluWatch** opens on **Home**, and the hospital flow is one path in four steps (UI v4, below). The original
+state-based pages described at the end of this section are **no longer reachable in the app**; their files are
+kept in the repo (`app/pages/overview.py` and the others).
 
 ### UI v4: the hospital app ("pastel bento", `docs/specs/UI_SPEC_V4.md`)
 
-Four pages with a pill navigation and no sidebar (Prepare added in Phase 3, see below):
-- **Forecast** (home): a bento screen. The hero shows next week's band in its colour, and the other cards show
-  the chance of High in 2 weeks, the expected flu-like visits, the last 12 weeks plus the forecast, why, the
-  report card (backtest), the confidence and the prep checklist.
-- **Prepare**: beds, staff, medicines and tests, and vaccines to get ready, from the hospital's own numbers
+```
+Home --Get started--> 1 Upload --> 2 Check & learn --> 3 Forecast --> 4 Prepare
+How it works: a separate page (link on Home and in the top bar)
+```
+
+- **Home** (`app/pages/home.py`, a simple placeholder): title, one line, **Get started**, How it works, and
+  **Continue with *hospital* →** when one is already open in this session.
+- **Top bar**: the logo (a link to Home), the open hospital's name, "Data to ...", and How it works.
+- **Step bar** `1 Upload · 2 Check & learn · 3 Forecast · 4 Prepare`: the only navigation on the four steps.
+  Steps unlock as they are reached. With too little history, Forecast and Prepare stay locked.
+- **1 Upload**: two tabs.
+  - *Upload a file*: a drop box (CSV or Excel) and two sample files (the demo hospitals, each with a Download
+    link). A preview (weeks, date range, last 5 rows) is checked with the engine's own rules **before anything
+    is saved**; blocking problems are listed and stop here. A dropped file needs a hospital name; it merges into
+    an open non-demo hospital and never into a demo one (demo names are refused).
+  - *Add one week*: the newest week for the open hospital (checked with the stored weeks first; a blocked week
+    saves nothing). Demo hospitals can't be changed.
+- **2 Check & learn**: the engine runs first, then five steps with its real numbers are revealed about 0.8 s
+  apart (weeks and dates, data check, your normal and High lines with a small chart, the 21 clues, the
+  forecast). Under "reduce motion", on later visits, or when the engine was slow, every step shows ticked at
+  once. Ends with **See your forecast →**, or **Add more weeks →** when there is no forecast yet.
+- **3 Forecast**: a bento screen. The hero shows next week's band in its colour, and the other cards show the
+  chance of High in 2 weeks, the expected flu-like visits, the last 12 weeks plus the forecast, why, the report
+  card (backtest), the confidence, the prep checklist and the data status.
+- **4 Prepare**: beds, staff, medicines and tests, and vaccines to get ready, from the hospital's own numbers
   (see "Prepare page" above).
-- **Your data**: workspace, add one week / upload file, the data check and the full history.
 - **How it works**: what the lines are, what is predicted, how it was tested, where the data comes from, and
   the limits.
 
-Without a hospital open, the Forecast page offers **Load Demo General Hospital** in one click. Screenshots at
-1440px and 390px are in `docs/screens/`. Regenerate them with `python run.py screenshots`
+Opening Forecast or Prepare with no hospital (a link, a bookmark, or a refreshed page on the public link, which
+starts a new session) shows one card that leads back to Step 1.
+
+Screenshots at 1440px and 390px are in `docs/screens/`. Regenerate them with `python run.py screenshots`
 (`scripts/screenshots.py`; needs `pip install playwright` and `python -m playwright install chromium` once).
 
-Code: `app/theme.py` (colours, fonts, CSS), `app/components.py` (cards, hero, ring, sparkline, charts),
-`app/workspace_state.py` (open hospital + cached engine results), `app/pages/forecast.py`, `your_data.py`,
-`how_it_works.py`. Fonts (Unbounded, Outfit; OFL) are bundled in `app/static/fonts/` so the app looks the same
-offline. The engine (`src/`) is unchanged by the UI.
+Code: `app/theme.py` (colours, fonts, CSS), `app/components.py` (top bar, step bar, cards, hero, ring,
+sparkline, charts, the Add one week form), `app/workspace_state.py` (open hospital + cached engine results),
+`app/data_in.py` (Upload / Check & learn helpers), `app/pages/home.py`, `data_in.py`, `forecast.py`,
+`prepare.py`, `how_it_works.py`. Fonts (Unbounded, Outfit; OFL) are bundled in `app/static/fonts/` so the app
+looks the same offline. The engine (`src/`) is unchanged by the UI.
 
 ```bash
 python run.py app        # opens at http://localhost:8501
 ```
+
+**Legacy pages** (the original US-state dashboard, kept in the repo but not reachable in the app):
 
 | Page | Question it answers |
 |---|---|

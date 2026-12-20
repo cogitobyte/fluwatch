@@ -72,8 +72,10 @@ Click **Save**. (The app also detects Streamlit Cloud by itself. The secret make
 1. Click **Deploy**.
 2. The first build installs the packages: about 3–5 minutes. The log on the right shows progress. When it
    finishes, the app opens.
-3. Check it: on **Your data**, click **Demo General Hospital**. Then open **Forecast** and **Prepare**.
-   Prepare should show **+23 flu visits**.
+3. Check it: on **Home**, click **Get started**, then the sample file **demo_general_hospital.csv**, then
+   **Upload this file →**. Step 2 should tick through five steps (213 weeks, all checks passed, normal line
+   2.8% · High line 4.8%). Click **See your forecast →**: Forecast should show **Elevated, 89% sure**.
+   Click **4 Prepare** in the step bar: it should show **+23 flu visits**.
 4. Copy the link from the browser's address bar (`https://….streamlit.app`). That's your public link.
 
 ### If it fails
