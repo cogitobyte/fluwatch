@@ -107,6 +107,25 @@ div[data-baseweb="input"]:focus-within, [data-testid="stNumberInputContainer"]:f
 [data-testid="stDialog"] [data-testid="stNumberInput"] button:hover {{ background: {LILAC} !important; }}
 .st-key-wcard_settings [data-testid="stNumberInputContainer"],
 [data-testid="stDialog"] [data-testid="stNumberInputContainer"] {{ padding-right: 4px; }}
+/* ...and in the card "Edit" pop-ups on Prepare */
+[data-testid="stPopoverBody"] [data-testid="stNumberInput"] button {{
+  display: flex !important; align-items: center; justify-content: center; width: 38px; height: 38px;
+  margin: auto 3px; border-radius: 999px !important; border: none !important; background: {LILAC_SOFT} !important;
+  color: {INK} !important; }}
+[data-testid="stPopoverBody"] [data-testid="stNumberInput"] button:hover {{ background: {LILAC} !important; }}
+[data-testid="stPopoverBody"] {{ min-width: min(440px, 92vw); }}
+/* Prepare: hospital-type option cards (one click fills example starting values) */
+div[class*="st-key-preset_opt_"] button {{ width: 100%; min-height: 96px; border-radius: 22px !important;
+  background: {LILAC_SOFT} !important; border: 2px solid transparent !important; text-align: left;
+  justify-content: flex-start; padding: 14px 18px !important; }}
+div[class*="st-key-preset_opt_"] button > div {{ width: 100%; justify-content: flex-start; }}
+div[class*="st-key-preset_opt_"] button:hover {{ border-color: {PURPLE} !important; background: {LILAC} !important; }}
+div[class*="st-key-preset_opt_"] button p {{ font-family: 'Unbounded', 'Outfit', sans-serif; font-weight: 700;
+  font-size: 16px; letter-spacing: -0.02em; color: {INK}; white-space: normal; text-align: left; }}
+/* Prepare: the small "Edit" link on each resource card */
+div[class*="st-key-edit_"] button {{ min-height: 30px; padding: 2px 12px !important; border-radius: 999px !important; }}
+div[class*="st-key-edit_"] button p {{ color: {PURPLE}; font-weight: 600; font-size: 14px; }}
+div[class*="st-key-edit_"] button[kind*="primary"] p {{ color: #FFFFFF; }}
 .fw-hint {{ margin-top: -10px; margin-bottom: 4px; }}
 .fw-preview {{ background: {LILAC_SOFT}; border-radius: 16px; padding: 12px 16px; font-size: 15px; font-weight: 600;
   color: {INK}; margin: 6px 0 4px; }}

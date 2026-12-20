@@ -179,10 +179,9 @@ def test_app_in_both_modes():
         assert len(ws.series()) == n + 1 and ws.series()["week_start_date"].iloc[-1] == "2026-11-01"
         at.switch_page("pages/prepare.py").run()
         _ok(at)
-        [b for b in at.button if b.key == "form_fill"][0].click().run()
-        [b for b in at.button if b.key == "form_save"][0].click().run()
+        [b for b in at.button if b.key == "preset_district"][0].click().run()     # a hospital-type preset
         _ok(at)
-        assert PR.load_settings(ws).example
+        assert PR.load_settings(ws).example and PR.load_settings(ws).preset == "district"
     assert not changed(before, repo_files()), changed(before, repo_files())[:5]
 
     with cloud("0"):                                                    # local mode: saved on disk as before

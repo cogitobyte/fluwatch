@@ -2,6 +2,7 @@
 Home -> 1 Upload -> 2 Check & learn -> 3 Forecast -> 4 Prepare.
 
     python run.py screenshots            (same as: python scripts/screenshots.py)
+    python run.py screenshots prepare    only the cases whose name contains "prepare" (any words: any match)
 
 Needs Playwright with Chromium (a development tool, not needed to run the app):
     pip install playwright
@@ -17,7 +18,10 @@ Cases (each at both widths):
   data_in_step2_short           20 weeks inside one season: Step 2 says "not yet", Forecast/Prepare locked
   prepare_demo_general, prepare_demo_urgent_care, weekly_brief      Prepare (and its downloaded brief)
   prepare_no_settings           a real (non-demo) hospital with the Demo General weeks and NO settings
-                                -> Prepare's "Add your numbers" cards
+                                -> Prepare's four hospital-type options
+  prepare_preset_district       the same kind of hospital after one click on "District Hospital"
+                                -> results with the "Example values for a District Hospital" pill
+  prepare_card_edit             ... with the Beds card's "Edit" pop-up open (only its own questions)
 The crafted files are written to a temporary folder and uploaded through the real drop box. The app runs in
 local mode on a free port (its own server, stopped at the end); the hospitals it saves are removed again.
 """
@@ -40,7 +44,9 @@ OUT = ROOT / "docs" / "screens"
 WIDTHS = (1440, 390)
 UPLOADS = {"data_in_blocked": ("sample_bad.csv", None),                       # (file name, hospital name)
            "data_in_step2_short": ("sample_short.csv", "Sample Community Clinic"),
-           "prepare_no_settings": ("sample_city.csv", "Sample City Hospital")}
+           "prepare_no_settings": ("sample_city.csv", "Sample City Hospital"),
+           "prepare_preset_district": ("sample_district.csv", "Sample District Hospital"),
+           "prepare_card_edit": ("sample_edit.csv", "Sample Edit Hospital")}
 
 
 # ---------------------------------------------------------------- 1. crafted upload files
@@ -55,7 +61,9 @@ def sample_uploads():
     bad = pd.concat([bad, bad.iloc[[7]]], ignore_index=True)                        # a duplicated week
     return {"data_in_blocked": bad.to_csv(index=False).encode(),
             "data_in_step2_short": short.to_csv(index=False).encode(),
-            "prepare_no_settings": (C.DEMO_DIR / "demo_general_hospital.csv").read_bytes()}
+            "prepare_no_settings": (C.DEMO_DIR / "demo_general_hospital.csv").read_bytes(),
+            "prepare_preset_district": (C.DEMO_DIR / "demo_general_hospital.csv").read_bytes(),
+            "prepare_card_edit": (C.DEMO_DIR / "demo_general_hospital.csv").read_bytes()}
 
 
 def write_uploads(folder):
@@ -186,15 +194,20 @@ def shoot_brief(page, browser, width, path):
     file.unlink()
 
 
-def take_all(url, files):
+CASES = ("home", "data_in_step1_sample", "data_in_step2", "demo_general", "demo_urgent_care", "data_in_blocked",
+         "data_in_step2_short", "prepare_demo_general", "prepare_demo_urgent_care", "prepare_no_settings",
+         "prepare_preset_district", "prepare_card_edit", "weekly_brief")
+
+
+def take_all(url, files, only=()):
     from playwright.sync_api import sync_playwright
     ok = True
+    cases = [c for c in CASES if not only or any(w in c for w in only)]
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for width in WIDTHS:
-            for case in ("home", "data_in_step1_sample", "data_in_step2", "demo_general", "demo_urgent_care",
-                         "data_in_blocked", "data_in_step2_short", "prepare_demo_general",
-                         "prepare_demo_urgent_care", "prepare_no_settings", "weekly_brief"):
+            for case in cases:
+                remove_samples()                                # each case starts from a fresh hospital
                 ctx = browser.new_context(viewport={"width": width, "height": 900})
                 page = ctx.new_page()
                 page.goto(url)
@@ -216,13 +229,20 @@ def take_all(url, files):
                 elif case == "data_in_step2_short":
                     upload_file(page, files[case], UPLOADS[case][1])
                     page.wait_for_timeout(4500)                 # every step revealed and ticked
-                else:                                           # prepare_no_settings
+                else:                                           # prepare_no_settings / _preset_district / _card_edit
                     upload_file(page, files[case], UPLOADS[case][1])
                     page.wait_for_timeout(4500)
                     page.get_by_role("button", name="See your forecast").click()
                     settle(page, "Why we think so")
                 if case.startswith("prepare") or case == "weekly_brief":
                     go_prepare(page)
+                if case in ("prepare_preset_district", "prepare_card_edit"):
+                    page.get_by_role("button", name="District Hospital").click()
+                    settle(page, "adjust anytime")
+                if case == "prepare_card_edit":
+                    page.locator(".st-key-edit_beds button").first.click()          # the Beds card's Edit
+                    page.locator('[data-testid="stPopoverBody"]').first.wait_for(state="visible", timeout=30_000)
+                    settle(page)
                 if case == "weekly_brief":
                     shoot_brief(page, browser, width, OUT / f"{case}_{width}.png")
                 else:
@@ -246,12 +266,13 @@ def main():
     print(f"App running on port {port}. Screenshots:")
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            ok = take_all(f"http://localhost:{port}/", write_uploads(tmp))
+            only = [a for a in sys.argv[1:] if a != "screenshots"]
+            ok = take_all(f"http://localhost:{port}/", write_uploads(tmp), only)
     finally:
         proc.terminate()
         proc.wait(timeout=30)
         remove_samples()
-    print("Done: 22 screenshots in docs/screens/." + ("" if ok else " Some pages are wider than the screen: see above."))
+    print("Done: screenshots in docs/screens/." + ("" if ok else " Some pages are wider than the screen: see above."))
     return 0 if ok else 1
 
 

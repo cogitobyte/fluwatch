@@ -1,9 +1,12 @@
 """Phase 3: turn the forecast into what a hospital should get ready (staff, beds, vaccines, medicines and tests).
 
 Everything here is a PLANNING ESTIMATE built from the hospital's OWN settings (settings.json in its workspace).
-There are no invented defaults: a resource whose settings are missing is "not set", never zero. The only value
-pre-filled for every hospital is 3 shifts a day (labelled, editable). Demo hospitals get example settings that
-are marked "demo": true and are never loaded for a non-demo workspace.
+There are no invented defaults: a resource whose REQUIRED settings are missing is "not set", never zero; a missing
+OPTIONAL setting only hides the part of a card that needs it. The only value pre-filled for every hospital is
+3 shifts a day (labelled, editable). Demo hospitals get example settings that are marked "demo": true and are
+never loaded for a non-demo workspace. A hospital can also start from a hospital-type PRESET (PHC, CHC, District,
+Private): example starting values, saved with "example": true and the preset's name, labelled on the page until
+any value is edited.
 
 For each forecast week (h1, h2) and each of low / likely / high flu-like visits V, and the normal-week
 baseline V0 (median flu-like visits in the hospital's Normal-band weeks):
@@ -78,20 +81,68 @@ SETTINGS = [
 BY_KEY = {s.key: s for s in SETTINGS}
 GROUPS = ["Beds", "Staff", "Medicines and tests", "Vaccines"]
 
-# which settings each resource card needs (staff nurse hours come from beds in use, so they need the beds ratios)
+# which settings each resource card NEEDS (staff nurse hours come from beds in use, so they need the beds ratios)
 NEEDS = {
-    "beds": ["admit_pct", "stay_days", "beds_available"],
+    "beds": ["admit_pct", "stay_days"],
     "staff": ["admit_pct", "stay_days", "patients_per_nurse", "shifts_per_day", "minutes_per_visit"],
     "medicines": ["tested_pct", "antiviral_pct"],
-    "vaccines": ["staff_total", "staff_vaccinated_pct", "offered_pct", "accept_pct", "doses_in_stock"],
+    "vaccines": ["staff_total", "staff_vaccinated_pct"],
 }
+# OPTIONAL settings: without them the card still shows its main number and hides only the part that needs them
+#   beds_available                     -> the bed fit chip (Fits / Tight / Short by N)
+#   offered_pct, accept_pct            -> patient doses a week (and so the weeks of stock)
+#   doses_in_stock                     -> the weeks of stock
+OPTIONAL = {"beds": ["beds_available"], "staff": [], "medicines": [],
+            "vaccines": ["offered_pct", "accept_pct", "doses_in_stock"]}
+
+# Hospital-type PRESETS: EXAMPLE starting values (not official norms), in the form's own terms (counts "out of
+# 100", staff vaccinated as a count). One click saves them as example values; edit any of them to make them yours.
+PRESET_ORDER = ["phc", "chc", "district", "private"]
+PRESET_LABELS = {"phc": "Primary Health Centre (PHC)", "chc": "Community Health Centre (CHC)",
+                 "district": "District Hospital", "private": "Private multi-speciality hospital"}
+PRESETS = {   #                               PHC   CHC   District  Private
+    "admit_pct":          dict(zip(PRESET_ORDER, (2,    5,    8,        10))),    # admitted per 100 flu-like
+    "stay_days":          dict(zip(PRESET_ORDER, (2,    3,    4,        4))),
+    "patients_per_nurse": dict(zip(PRESET_ORDER, (6,    6,    5,        4))),
+    "minutes_per_visit":  dict(zip(PRESET_ORDER, (8,    10,   12,       15))),
+    "tested_pct":         dict(zip(PRESET_ORDER, (10,   30,   50,       70))),    # tested per 100
+    "antiviral_pct":      dict(zip(PRESET_ORDER, (10,   20,   30,       30))),    # antivirals per 100
+    "beds_available":     dict(zip(PRESET_ORDER, (2,    6,    20,       15))),
+    "staff_total":        dict(zip(PRESET_ORDER, (20,   60,   400,      300))),
+    "staff_vaccinated":   dict(zip(PRESET_ORDER, (5,    20,   150,      180))),   # a count of staff
+    "shifts_per_day":     dict(zip(PRESET_ORDER, (3,    3,    3,        3))),
+    "offered_pct":        dict(zip(PRESET_ORDER, (5,    8,    10,       15))),    # visitors offered per 100
+    "accept_pct":         dict(zip(PRESET_ORDER, (40,   40,   40,       50))),    # of those, accept per 100
+    "doses_in_stock":     dict(zip(PRESET_ORDER, (20,   60,   150,      200))),
+}
+
+
+def preset_answers(key):
+    """A preset as form answers (counts), e.g. {'admit_pct': 8, 'staff_vaccinated': 150, ...}."""
+    return {q: col[key] for q, col in PRESETS.items()}
+
+
+def preset_values(key):
+    """A preset as stored settings (rates): 150 of 400 staff vaccinated -> 37.5%."""
+    values, errors = from_answers(preset_answers(key))
+    assert not errors, errors
+    clean, errors = validate(values)
+    assert not errors, errors
+    return clean
+
+
+def apply_preset(workspace, key):
+    """Save a hospital-type preset as this hospital's settings, labelled as example values for that type.
+    (On a demo hospital it replaces the demo settings: they are no longer marked demo.)"""
+    return save_settings(workspace, preset_values(key), example=True, preset=key)
 
 
 @dataclass
 class Settings:
     values: dict                     # key -> number (missing keys are "not set")
     demo: bool = False               # a demo hospital's own example settings
-    example: bool = False            # example values filled in with "Fill with demo values", not yet edited
+    example: bool = False            # example values (a hospital-type preset), not yet edited
+    preset: str | None = None        # which preset the example values came from (PRESET_LABELS key)
 
     def get(self, key):
         return self.values.get(key)
@@ -129,19 +180,24 @@ def load_settings(workspace):
         raw = {}
     values, _ = validate(raw.get("values", {}))
     values.setdefault("shifts_per_day", SHIFTS_PER_DAY_DEFAULT)
-    return Settings(values, demo=bool(raw.get("demo")) and workspace.is_demo, example=bool(raw.get("example")))
+    example = bool(raw.get("example"))
+    preset = raw.get("preset") if example and raw.get("preset") in PRESET_LABELS else None
+    return Settings(values, demo=bool(raw.get("demo")) and workspace.is_demo, example=example, preset=preset)
 
 
-def save_settings(workspace, values, demo=False, example=False):
+def save_settings(workspace, values, demo=False, example=False, preset=None):
     """Validate and save. Returns {key: error}; nothing is saved if there are errors.
     demo:    a demo hospital's own example settings (only ever honoured in a demo workspace).
-    example: values put in with "Fill with demo values" and saved WITHOUT any edit: still labelled
-             "Example values: replace with yours" (any workspace). Your own numbers clear both."""
+    example: example values saved WITHOUT any edit (a hospital-type preset): still labelled as examples
+             (any workspace). Your own numbers clear both.
+    preset:  the hospital type those example values came from (kept only with example=True)."""
     clean, errors = validate(values)
     if errors:
         return errors
     workspace.write_text("settings.json",
-        json.dumps({"demo": bool(demo), "example": bool(example) and not demo, "values": clean}, indent=2))
+        json.dumps({"demo": bool(demo), "example": bool(example) and not demo,
+                    "preset": preset if example and not demo and preset in PRESET_LABELS else None,
+                    "values": clean}, indent=2))
     return {}
 
 
@@ -277,7 +333,8 @@ class PrepPlan:
     total_visits: int
     resources: dict                  # key -> Resource
     demo_settings: bool = False
-    example_settings: bool = False      # 'Fill with demo values', saved unedited
+    example_settings: bool = False      # example values (a hospital-type preset), saved unedited
+    preset: str | None = None           # ... and which preset
 
     @property
     def extra_visits(self):
@@ -363,17 +420,20 @@ def plan_week(hz, total_visits, baseline, baseline_note, settings, urgency):
     else:
         beds = q("beds", lambda v: _beds(v, s))
         avail = s.get("beds_available")
-        if beds.high > avail:
-            status, tone = f"Short by {math.ceil(beds.high - avail)}", "bad"
-        elif beds.high > TIGHT_SHARE * avail:
-            status, tone = "Tight", "warn"
-        else:
-            status, tone = "Fits", "ok"
-        res["beds"] = Resource("beds", "Beds", True, quantities=[beds], status=status, status_tone=tone, how=[
-            f"{_n(V)} visits × {_pct(s.get('admit_pct'))} admitted × {_n(s.get('stay_days'))} days ÷ 7 "
-            f"= {_n(beds.likely)} beds in use (normal week: {_n(v0)} visits → {_n(beds.normal)} beds).",
-            f"Busiest case: {_n(visits['high'])} visits → {_n(beds.high)} beds, vs {avail} flu beds available.",
-        ])
+        status, tone = "", ""                                    # beds available not set: no fit chip
+        if avail is not None:
+            if beds.high > avail:
+                status, tone = f"Short by {math.ceil(beds.high - avail)}", "bad"
+            elif beds.high > TIGHT_SHARE * avail:
+                status, tone = "Tight", "warn"
+            else:
+                status, tone = "Fits", "ok"
+        how = [f"{_n(V)} visits × {_pct(s.get('admit_pct'))} admitted × {_n(s.get('stay_days'))} days ÷ 7 "
+               f"= {_n(beds.likely)} beds in use (normal week: {_n(v0)} visits → {_n(beds.normal)} beds)."]
+        if avail is not None:
+            how.append(f"Busiest case: {_n(visits['high'])} visits → {_n(beds.high)} beds, vs {avail} flu beds available.")
+        res["beds"] = Resource("beds", "Beds", True, quantities=[beds], status=status, status_tone=tone, how=how,
+                               missing=s.missing(OPTIONAL["beds"]))
     # staff
     if s.missing(NEEDS["staff"]):
         res["staff"] = not_ready("staff", "Staff")
@@ -411,20 +471,26 @@ def plan_week(hz, total_visits, baseline, baseline_note, settings, urgency):
         res["vaccines"] = not_ready("vaccines", "Vaccines")
     else:
         staff_left = s.get("staff_total") * (1 - s.get("staff_vaccinated_pct") / 100)
-        per_week = total_visits * s.get("offered_pct") / 100 * s.get("accept_pct") / 100
-        use = per_week + staff_left / 2
-        weeks = s.get("doses_in_stock") / use if use > 0 else float("inf")
+        how = [f"{s.get('staff_total'):,} staff × (100% − {_pct(s.get('staff_vaccinated_pct'))} vaccinated) "
+               f"= {_n(staff_left, 0)} staff doses to go."]
+        per_week = weeks = None                                  # optional parts: only with their numbers
+        if s.get("offered_pct") is not None and s.get("accept_pct") is not None:
+            per_week = total_visits * s.get("offered_pct") / 100 * s.get("accept_pct") / 100
+            how.append(f"{total_visits:,} visits a week × {_pct(s.get('offered_pct'))} offered × "
+                       f"{_pct(s.get('accept_pct'))} accept = {_n(per_week, 0)} patient doses a week.")
+            if s.get("doses_in_stock") is not None:
+                use = per_week + staff_left / 2
+                weeks = s.get("doses_in_stock") / use if use > 0 else float("inf")
+                how.append(f"{s.get('doses_in_stock'):,} doses ÷ ({_n(per_week)} a week + {_n(staff_left, 0)} staff "
+                           f"doses ÷ 2) = stock for {_n(weeks)} weeks.")
         res["vaccines"] = Resource(
             "vaccines", "Vaccines", True, status=urgency[0], status_tone=urgency[1],
-            extra_info={"staff_doses": round_step(staff_left), "patient_doses_week": round_step(per_week),
+            extra_info={"staff_doses": round_step(staff_left),
+                        "patient_doses_week": None if per_week is None else round_step(per_week),
                         "weeks_of_stock": weeks},
-            how=[f"{s.get('staff_total'):,} staff × (100% − {_pct(s.get('staff_vaccinated_pct'))} vaccinated) "
-                 f"= {_n(staff_left, 0)} staff doses to go.",
-                 f"{total_visits:,} visits a week × {_pct(s.get('offered_pct'))} offered × "
-                 f"{_pct(s.get('accept_pct'))} accept = {_n(per_week, 0)} patient doses a week.",
-                 f"{s.get('doses_in_stock'):,} doses ÷ ({_n(per_week)} a week + {_n(staff_left, 0)} staff doses ÷ 2) "
-                 f"= stock for {_n(weeks)} weeks."])
-    return PrepPlan(hz.h, hz.week_start, hz.band, visits, baseline, baseline_note, total_visits, res, s.demo, s.example)
+            how=how, missing=s.missing(OPTIONAL["vaccines"]))
+    return PrepPlan(hz.h, hz.week_start, hz.band, visits, baseline, baseline_note, total_visits, res, s.demo,
+                    s.example, s.preset)
 
 
 def plan_from(forecast, feat, settings):

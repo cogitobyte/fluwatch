@@ -191,7 +191,7 @@ def test_answers_convert_to_rates():
 
 
 def test_example_values_marker():
-    """'Fill with demo values' saved unedited keeps the 'example values' label in ANY workspace; own numbers
+    """Example values (a hospital-type preset) saved unedited keep the 'example values' label in ANY workspace; own numbers
     clear it. The old demo flag still never loads in a real workspace (P7)."""
     from src import demo
     from src.hospital import Workspace
@@ -202,6 +202,172 @@ def test_example_values_marker():
         assert s.example and not s.demo and s.values == demo.DEMO_SETTINGS["general"]
         PR.save_settings(real, {**demo.DEMO_SETTINGS["general"], "beds_available": 9})
         assert not PR.load_settings(real).example
+
+
+def test_presets_fill_values():
+    """A hospital-type preset fills EVERY setting with the table's example values (counts -> stored rates),
+    saved as example values with the preset's name; editing a value clears both; on a demo it replaces the
+    demo settings."""
+    from src import demo
+    from src.hospital import Workspace
+    assert PR.PRESET_ORDER == ["phc", "chc", "district", "private"]
+    for k in PR.PRESET_ORDER:
+        v = PR.preset_values(k)
+        assert set(v) == set(PR.BY_KEY), (k, set(PR.BY_KEY) - set(v))          # every setting, none invented
+        assert PR.validate(v)[1] == {}
+        for key, col in PR.PRESETS.items():
+            if key != "staff_vaccinated":
+                assert v[key] == col[k], (k, key)
+    d = PR.preset_values("district")
+    assert (d["admit_pct"], d["stay_days"], d["beds_available"], d["staff_total"]) == (8, 4, 20, 400)
+    assert math.isclose(d["staff_vaccinated_pct"], 37.5)                        # 150 of 400 staff
+    assert math.isclose(PR.preset_values("phc")["staff_vaccinated_pct"], 25.0)  # 5 of 20 staff
+    assert (d["offered_pct"], d["accept_pct"], d["doses_in_stock"]) == (10, 40, 150)
+    with tempfile.TemporaryDirectory() as tmp:
+        real = Workspace.create("Preset Clinic", root=Path(tmp))
+        assert PR.apply_preset(real, "chc") == {}
+        s = PR.load_settings(real)
+        assert s.example and s.preset == "chc" and not s.demo and s.values == PR.preset_values("chc")
+        PR.save_settings(real, {**s.values, "beds_available": 9})                 # an edit: your own numbers
+        s = PR.load_settings(real)
+        assert not s.example and s.preset is None
+        dm = demo.load_demo("general", root=Path(tmp))
+        assert PR.load_settings(dm).demo
+        PR.apply_preset(dm, "district")                                          # picking a type on a demo
+        s = PR.load_settings(dm)
+        assert not s.demo and s.example and s.preset == "district" and s.values == d
+
+
+def test_optional_values_hide_only_their_part():
+    """Beds available and the patient vaccine numbers are optional: without them the card still shows its main
+    number (identical) and hides only the part that needs them. Required ones missing -> 'not set'."""
+    full = week()
+    no_beds = week(settings={k: v for k, v in HAND.items() if k != "beds_available"})
+    b, fb = no_beds.resources["beds"], full.resources["beds"]
+    assert b.ready and b.status == "" and b.missing == ["beds_available"]
+    assert (b.quantities[0].likely, b.quantities[0].normal) == (fb.quantities[0].likely, fb.quantities[0].normal)
+    assert not any("beds available" in h for h in b.how) and any("beds available" in h for h in fb.how)
+    assert no_beds.resources["staff"].quantities[0].likely == full.resources["staff"].quantities[0].likely
+    fv = full.resources["vaccines"].extra_info
+    staff_only = week(settings={k: v for k, v in HAND.items()
+                                if k not in ("offered_pct", "accept_pct", "doses_in_stock")}).resources["vaccines"]
+    assert staff_only.ready and staff_only.extra_info == {"staff_doses": fv["staff_doses"],
+                                                          "patient_doses_week": None, "weeks_of_stock": None}
+    no_stock = week(settings={k: v for k, v in HAND.items() if k != "doses_in_stock"}).resources["vaccines"]
+    assert no_stock.extra_info["patient_doses_week"] == fv["patient_doses_week"]
+    assert no_stock.extra_info["weeks_of_stock"] is None and fv["weeks_of_stock"] is not None
+    assert full.resources["beds"].missing == [] and full.resources["vaccines"].missing == []
+    assert not week(settings={k: v for k, v in HAND.items() if k != "stay_days"}).resources["beds"].ready
+    assert not week(settings={k: v for k, v in HAND.items() if k != "staff_total"}).resources["vaccines"].ready
+
+
+def _prepare_app(at_name="Preset City Hospital"):
+    """Cloud mode: a real (non-demo) hospital from the Demo General weeks, on Prepare, no settings yet."""
+    from src import config as C
+    from tests.test_data_in import _button, _drop, _ok
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "app" / "dashboard.py"), default_timeout=300)
+    at.run()
+    at.switch_page("pages/data_in.py")
+    _drop(at, (C.DEMO_DIR / "demo_general_hospital.csv").read_bytes(), "city.csv", at_name)
+    _button(at, "din_go_upload").click().run()
+    _ok(at)
+    at.switch_page("pages/prepare.py").run()
+    _ok(at)
+    return at
+
+
+def _html(at):
+    return " ".join(str(h.proto.body) for h in at.get("html"))
+
+
+def _ws(at, slug):
+    from src.hospital import Workspace
+    return Workspace.open(slug, store=at.session_state["_fluwatch_store"])
+
+
+def _cards(at, ws):
+    """Each card's numbers for next week, from the engine with the saved settings."""
+    import workspace_state as W
+    f, _, feat = W.results(ws)
+    res = PR.plan_from(f, feat, PR.load_settings(ws))[1].resources
+    return {k: ([(q.likely, q.normal) for q in r.quantities], r.status, r.extra_info, r.ready) for k, r in res.items()}
+
+
+def test_prepare_presets_and_card_edit():
+    """Prepare (cloud mode): no settings -> the 4 hospital-type options; one click -> example values, results
+    and the pill 'Example values for a District Hospital · adjust anytime'; a card's Edit changes only that
+    card's settings (and only that card's numbers) and the pill goes away. Nothing written to disk."""
+    from tests.test_data_in import _button, _ok
+    from tests.test_storage import changed, cloud, repo_files
+    before = repo_files()
+    with cloud("1"):
+        at = _prepare_app()
+        h = _html(at)
+        assert "What kind of hospital is this?" in h and "adjust anytime" not in h
+        assert [b.key for b in at.button if (b.key or "").startswith("preset_")] == [f"preset_{k}" for k in PR.PRESET_ORDER]
+        _button(at, "preset_district").click().run()
+        _ok(at)
+        ws = _ws(at, "preset-city-hospital")
+        s = PR.load_settings(ws)
+        assert s.example and s.preset == "district" and s.values == PR.preset_values("district")
+        h = _html(at)
+        assert "Example values for a District Hospital · adjust anytime" in h
+        assert "What kind of hospital is this?" not in h and "+23 flu visits" in h
+        before_cards = _cards(at, ws)
+        assert all(c[3] for c in before_cards.values())                                    # all four ready
+        # Edit on Medicines and tests: tested 50 -> 20 of 100
+        box = [n for n in at.number_input if (n.key or "").startswith(f"ed::{ws.slug}::tested_pct::")]
+        assert len(box) == 1 and box[0].value == 50
+        box[0].set_value(20)
+        [b for b in at.button if "form_edit_medicines" in (b.key or "")][0].click().run()
+        _ok(at)
+        s2 = PR.load_settings(ws)
+        assert s2.values == {**s.values, "tested_pct": 20} and not s2.example and s2.preset is None
+        after_cards = _cards(at, ws)
+        assert after_cards["medicines"] != before_cards["medicines"]
+        assert {k: after_cards[k] for k in ("beds", "staff", "vaccines")} == \
+               {k: before_cards[k] for k in ("beds", "staff", "vaccines")}
+        h = _html(at)
+        assert "adjust anytime" not in h and "Using your own numbers." in h
+        # clearing an OPTIONAL value (beds available) keeps the beds number and hides only the fit chip
+        box = [n for n in at.number_input if (n.key or "").startswith(f"ed::{ws.slug}::beds_available::")][0]
+        box.set_value(None)
+        [b for b in at.button if "form_edit_beds" in (b.key or "")][0].click().run()
+        _ok(at)
+        b3 = _cards(at, ws)["beds"]
+        assert b3[3] and b3[0] == before_cards["beds"][0] and b3[1] == ""
+        # change hospital type again from the type row
+        _button(at, "chg_private").click().run()
+        _ok(at)
+        assert PR.load_settings(ws).preset == "private"
+        assert "Example values for a Private multi-speciality hospital · adjust anytime" in _html(at)
+    assert not changed(before, repo_files()), changed(before, repo_files())[:5]
+
+
+def test_prepare_demo_numbers_unchanged():
+    """Demo hospitals keep their own demo settings (no type pre-selected): Demo General still shows +23 flu
+    visits, +1 bed, +14 test kits and 180 staff doses, with the 'Demo settings' pill and no type options."""
+    from src import demo
+    from tests.test_data_in import _button, _ok, _upload_sample
+    from tests.test_storage import cloud
+    from streamlit.testing.v1 import AppTest
+    with cloud("1"):
+        at = AppTest.from_file(str(ROOT / "app" / "dashboard.py"), default_timeout=300)
+        at.run()
+        at.switch_page("pages/data_in.py").run()
+        _upload_sample(at, "general")
+        at.switch_page("pages/prepare.py").run()
+        _ok(at)
+        ws = _ws(at, "demo-general-hospital")
+        s = PR.load_settings(ws)
+        assert s.demo and not s.example and s.preset is None and s.values == demo.DEMO_SETTINGS["general"]
+        h = _html(at)
+        assert "Demo settings: replace with yours" in h and "What kind of hospital is this?" not in h
+        for text in ("+23 flu visits", "+1 bed", "+14 test kits", "180 staff doses to go", "40 patient doses a week",
+                     "Demo settings for this demo hospital."):
+            assert text in h, text
+        assert "Fill with demo values" not in " ".join(b.label for b in at.button)
 
 
 ALL_TESTS = [
@@ -218,6 +384,10 @@ ALL_TESTS = [
     ("P11 Demo General hand-check numbers", test_demo_general_hand_check),
     ("P12 form answers (counts) convert to stored rates", test_answers_convert_to_rates),
     ("P13 'example values' marker", test_example_values_marker),
+    ("P14 hospital-type presets fill every value", test_presets_fill_values),
+    ("P15 optional values hide only their part", test_optional_values_hide_only_their_part),
+    ("P16 Prepare: preset pill shows, card Edit changes only its card", test_prepare_presets_and_card_edit),
+    ("P17 Prepare: demo numbers unchanged", test_prepare_demo_numbers_unchanged),
 ]
 
 

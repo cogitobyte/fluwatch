@@ -576,8 +576,8 @@ def status_chip(text, tone):
 
 
 def card_head(res):
-    chips = status_chip(res.status, res.status_tone) if res.ready else ""
-    if res.key == "vaccines" and res.ready:
+    chips = status_chip(res.status, res.status_tone) if res.ready and res.status else ""   # no chip if not set
+    if res.key == "vaccines" and res.ready and res.extra_info.get("weeks_of_stock") is not None:
         w = res.extra_info["weeks_of_stock"]
         weeks = "plenty of stock" if w == float("inf") else f"Stock for about {num(round(w))} week{'s' if round(w) != 1 else ''}"
         chips += " " + status_chip(weeks, "bad" if w < 1 else "warn" if w < 2 else "ok")
@@ -597,9 +597,10 @@ def resource_body(res):
     """The HTML inside a ready resource card: big extra number(s), range bar(s), totals."""
     if res.key == "beds":
         q = res.quantities[0]
+        fit = ("" if res.status else " Add the flu beds you can normally use (Edit) to see if they fit.")
         return (big_line(extra_text(q, "bed" if q.extra() == 1 else "beds")) + range_bar(q, "beds")
                 + f"<div class='fw-small' style='margin-top:10px'>About {num(q.total())} flu bed"
-                  f"{'s' if q.total() != 1 else ''} in use (normal week: about {num(round_normal(q))}).</div>")
+                  f"{'s' if q.total() != 1 else ''} in use (normal week: about {num(round_normal(q))}).{fit}</div>")
     if res.key == "staff":
         nurse, clin = res.quantities
         shifts = res.extra_info["shifts"]
@@ -615,10 +616,15 @@ def resource_body(res):
                 + f"<div class='fw-small' style='margin-top:10px'>In total about {num(kits.total())} test kits and "
                   f"{num(av.total())} antiviral courses a week.</div>")
     v = res.extra_info
+    patients = v.get("patient_doses_week")
+    more = ("" if patients is not None else
+            " Add how many visitors are offered a shot and accept (Edit → More) to see patient doses.")
+    if patients is not None and v.get("weeks_of_stock") is None:
+        more = " Add your doses in stock (Edit → More) to see how long they last."
     return (big_line(f"{num(v['staff_doses'])} staff doses to go")
-            + big_line(f"{num(v['patient_doses_week'])} patient doses a week")
+            + (big_line(f"{num(patients)} patient doses a week") if patients is not None else "")
             + "<div class='fw-small' style='margin-top:10px'>Vaccine needs don't change with the forecast; "
-              "only how urgent they are.</div>")
+              f"only how urgent they are.{more}</div>")
 
 
 def round_normal(q):
@@ -633,7 +639,8 @@ def checklist_number(resource_key, plan):
         return ""
     if resource_key == "beds":
         q = res.quantities[0]
-        return "about normal" if q.about_normal() else f"about +{num(q.extra())} bed{'s' if q.extra() != 1 else ''} · {res.status}"
+        fit = f" · {res.status}" if res.status else ""
+        return "about normal" if q.about_normal() else f"about +{num(q.extra())} bed{'s' if q.extra() != 1 else ''}{fit}"
     if resource_key == "staff":
         n, c = res.quantities
         return f"{extra_text(n, 'nurse h a day').lower()}, {extra_text(c, 'clinician h a week').lower()} vs normal"
@@ -649,7 +656,9 @@ def settings_note(x):
     if getattr(x, "demo", False) or getattr(x, "demo_settings", False):
         return "Demo settings: replace with yours"
     if getattr(x, "example", False) or getattr(x, "example_settings", False):
-        return "Example values: replace with yours"
+        from src.prepare import PRESET_LABELS
+        preset = PRESET_LABELS.get(getattr(x, "preset", None))
+        return f"Example values for a {preset} · adjust anytime" if preset else "Example values: replace with yours"
     return ""
 
 
@@ -661,7 +670,8 @@ def preview_line(res):
     if res.key == "beds":
         b = q[0]
         vs = "same as a normal week" if b.about_normal() else f"+{num(b.extra())} vs a normal week"
-        return f"About {num(b.total())} flu bed{'s' if b.total() != 1 else ''} in use, {vs} · {res.status}"
+        fit = f" · {res.status}" if res.status else ""
+        return f"About {num(b.total())} flu bed{'s' if b.total() != 1 else ''} in use, {vs}{fit}"
     if res.key == "staff":
         n, c = q
         shifts = f" (≈ +{res.extra_info['shifts']:g} shifts)" if not n.about_normal() else ""
@@ -673,7 +683,9 @@ def preview_line(res):
     wk = v.get("weeks_of_stock")
     stock = ("" if wk is None else ", plenty of stock" if wk == float("inf")
              else f", stock for about {num(round(wk))} week{'s' if round(wk) != 1 else ''}")
-    return f"{num(v['staff_doses'])} staff doses to go, {num(v['patient_doses_week'])} patient doses a week{stock}"
+    patients = ("" if v.get("patient_doses_week") is None
+                else f", {num(v['patient_doses_week'])} patient doses a week")
+    return f"{num(v['staff_doses'])} staff doses to go{patients}{stock}"
 
 
 def prepare_hero_text(plan):
@@ -717,8 +729,10 @@ def weekly_brief(ws, f, plans, tier_title, items, data_to):
                 continue
             if key == "vaccines":
                 v = r.extra_info
-                cells.append(f"<td><b>{num(v['staff_doses'])}</b> staff doses to go · <b>{num(v['patient_doses_week'])}</b> "
-                             f"patient doses a week<br><span class='muted'>{esc(r.status)}</span></td>")
+                patients = ("" if v.get("patient_doses_week") is None
+                            else f" · <b>{num(v['patient_doses_week'])}</b> patient doses a week")
+                cells.append(f"<td><b>{num(v['staff_doses'])}</b> staff doses to go{patients}"
+                             f"<br><span class='muted'>{esc(r.status)}</span></td>")
                 continue
             parts = []
             for qq in r.quantities:
@@ -727,7 +741,8 @@ def weekly_brief(ws, f, plans, tier_title, items, data_to):
                 rng = f"+{num(hi)} in every case" if lo == hi else f"range +{num(lo)} to +{num(hi)}"
                 parts.append(f"<b>{esc(extra_text(qq, unit))}</b> <span class='muted'>({rng}; "
                              f"total about {num(qq.total())})</span>")
-            cells.append("<td>" + "<br>".join(parts) + f"<br><span class='muted'>{esc(r.status)}</span></td>")
+            status = f"<br><span class='muted'>{esc(r.status)}</span>" if r.status else ""
+            cells.append("<td>" + "<br>".join(parts) + f"{status}</td>")
         return f"<tr><th>{title}</th>{''.join(cells)}</tr>"
 
     def outlook_cell(p):
