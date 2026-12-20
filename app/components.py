@@ -45,9 +45,10 @@ def svg_img(svg, alt="", style=""):
     return f"<img src='data:image/svg+xml;base64,{b64}' alt='{esc(alt)}' style='display:block;{style}'>"
 
 
-def pill(text, bg, fg=T.INK, border=None, extra=""):
+def pill(text, bg, fg=T.INK, border=None, extra="", title=""):
     b = f"border:1px solid {border};" if border else ""
-    return f"<span class='fw-pill' style='background:{bg};color:{fg};{b}{extra}'>{text}</span>"
+    t = f" title='{esc(title)}'" if title else ""
+    return f"<span class='fw-pill'{t} style='background:{bg};color:{fg};{b}{extra}'>{text}</span>"
 
 
 def expected_rank(probs):
@@ -99,6 +100,7 @@ def header(current, ws=None, data_to=None):
         pills = []
         if ws is not None:
             pills.append(pill(esc(ws.name), T.LILAC, T.LILAC_TEXT))
+            pills.append(data_pill(ws))
         if data_to:
             pills.append(pill(f"Data to {day(data_to)}", "#FFFFFF", T.INK, T.CARD_BORDER))
         if pills:
@@ -106,6 +108,17 @@ def header(current, ws=None, data_to=None):
                     + "".join(pills) + "</div>", width="content")
         with st.container(key=f"toplink_{'on' if current == 'How it works' else 'off'}", width="content"):
             st.page_link("pages/how_it_works.py", label="How it works")
+
+
+def data_pill(ws):
+    """Top bar: '✓ Data OK' / 'N warnings' / 'Needs a fix', with the weeks and last week as its tooltip."""
+    series = ws.series()
+    if series is None:
+        return ""
+    chip, bg, fg = check_status(ws.checks())
+    text = "✓ Data OK" if chip == "All good" else chip
+    tip = f"{len(series)} weeks · last week {day(series['week_start_date'].iloc[-1])}"
+    return pill(text, bg, fg, title=tip) + f"<span class='fw-sr'>{tip}</span>"
 
 
 def reached_step(ws, f):
@@ -165,6 +178,7 @@ def hero(f):
     b = T.BANDS[h1.band]
     direction = outlook(f)
     tags = pill(f"Next week · {week_range(h1.week_start)}", T.INK, "#FFFFFF")
+    tags += " " + pill(f"{esc(f.confidence)} confidence", "#FFFFFF", T.INK, title=f.confidence_reason)
     if f.lines_kind == "provisional":
         tags += " " + pill("Estimated lines", "#FFFFFF", T.INK)
     if any(n.startswith("Country-level data ends") for n in f.notes):
@@ -222,7 +236,7 @@ def ring(p):
              f"<div class='fw-display' style='position:absolute;inset:0;display:flex;align-items:center;"
              f"justify-content:center;font-weight:800;font-size:19px;letter-spacing:-0.03em;color:{T.INK}'>"
              f"{pct:.0f}%</div></div>")
-    return (f"<div class='fw-card' style='min-height:210px'>"
+    return (f"<div class='fw-card' style='min-height:202px'>"
             f"<div class='fw-label'>Chance of High in 2 weeks</div>"
             f"<div style='display:flex;align-items:center;gap:16px;margin-top:18px'>{donut}"
             f"<div style='font-size:15px;color:{T.INK_SOFT}'>About <b style='color:{T.INK}'>{frac}</b>. {tone}</div>"
@@ -233,7 +247,7 @@ def stat_card(title, big, sub, tone="lilac"):
     bg = T.LILAC if tone == "lilac" else "#FFFFFF"
     fg = T.LILAC_TEXT if tone == "lilac" else T.INK_SOFT
     border = "none" if tone == "lilac" else f"1px solid {T.CARD_BORDER}"
-    return (f"<div class='fw-card' style='background:{bg};border:{border};min-height:210px;display:flex;"
+    return (f"<div class='fw-card' style='background:{bg};border:{border};min-height:202px;display:flex;"
             f"flex-direction:column'>"
             f"<div class='fw-label' style='color:{fg}'>{title}</div>"
             f"<div class='fw-big' style='margin:auto 0;color:{T.INK}'>{big}</div>"
@@ -283,7 +297,7 @@ def why_card(chips):
         f"<span class='fw-pill' style='font-size:14px;padding:9px 14px;"
         f"background:{T.YELLOW if hi else '#2E2650'};color:{T.INK if hi else '#FFFFFF'}'>{text}</span>"
         for text, hi in chips)
-    return (f"<div class='fw-card' style='background:{T.INK};border:none;color:#FFFFFF'>"
+    return (f"<div class='fw-card' style='background:{T.INK};border:none;color:#FFFFFF;min-height:220px'>"
             f"<div class='fw-title' style='color:#FFFFFF'>Why we think so</div>"
             f"<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:16px'>{pills}</div></div>")
 
@@ -312,6 +326,21 @@ def report_card(bt):
             + row("Weeks called right", f"{100 * right / total:.0f}%")
             + row("Rises called early", f"{caught}/{rises}" if rises else "none yet")
             + row("False alarms", f"{bt.false_alarms[1]}") + "</div>")
+
+
+def track_record(bt):
+    """(big line, small line, details) for the Forecast page's Track record card. Same numbers as before."""
+    if bt is None:
+        return "No track record yet", "", ""
+    right, total = bt.weeks_right[1]
+    caught, rises = bt.rises_caught[1]
+    if total < MIN_BACKTEST_WEEKS:
+        return ("Too few weeks to judge yet", f"{total} past weeks so far. It means more as your history grows.",
+                f"Right in {right} of {total} past weeks so far.")
+    rises_text = f"{caught}/{rises}" if rises else "none yet"
+    return (f"Right in {100 * right / total:.0f}% of past weeks", "",
+            f"Rises called early {rises_text} · false alarms {bt.false_alarms[1]} · over {total} weeks "
+            f"(if you'd used FluWatch on your past weeks)")
 
 
 CONF_PILL = {"High": (T.MINT, T.BANDS["Normal"]["text"]), "Reduced": (T.YELLOW, T.INK), "Low": (T.HIGH_TRACK, "#8A2414")}
@@ -547,26 +576,6 @@ def extra_text(q, unit):
     return "About normal" if q.about_normal() else f"+{num(q.extra())} {unit}"
 
 
-def range_bar(q, unit):
-    """Range of the EXTRA (low to high visits), with the likely value marked. Negative ends read 'normal'."""
-    lo, mid, hi = (max(q.extra(w), 0) for w in ("low", "likely", "high"))
-    if lo == hi:
-        return (f"<div class='fw-small' style='margin-top:8px'>"
-                f"{'About normal' if hi == 0 else '+' + num(hi) + ' ' + (unit[:-1] if unit.endswith('s') and hi == 1 else unit)}"
-                f" whether the week is quieter or busier "
-                f"than expected.</div>")
-    top = max(hi, 1)
-    left, right, mark = 100 * lo / top, 100 * hi / top, 100 * mid / top
-    ends = (f"<div class='fw-small' style='display:flex;justify-content:space-between;margin-top:6px'>"
-            f"<span>{'normal' if lo == 0 else '+' + num(lo)}</span><span>likely +{num(mid)}</span>"
-            f"<span>+{num(hi)} {unit}</span></div>")
-    return (f"<div style='position:relative;height:14px;border-radius:999px;background:{T.LILAC_SOFT};margin-top:10px'>"
-            f"<div style='position:absolute;left:{left:.1f}%;width:{max(right - left, 2):.1f}%;top:0;bottom:0;"
-            f"border-radius:999px;background:{T.LILAC}'></div>"
-            f"<div style='position:absolute;left:calc({mark:.1f}% - 9px);top:-3px;width:18px;height:20px;"
-            f"border-radius:999px;background:{T.INK}'></div></div>" + ends)
-
-
 TONE = {"ok": (T.MINT, T.BANDS["Normal"]["text"]), "warn": (T.YELLOW, T.INK), "bad": (T.HIGH_TRACK, "#8A2414")}
 
 
@@ -575,12 +584,17 @@ def status_chip(text, tone):
     return pill(esc(text), bg, fg, extra="font-size:14px;padding:7px 14px")
 
 
+SHORT_STATUS = {"Push vaccination now": "Push now"}     # card-face wording (the brief keeps the full one)
+
+
+def stock_text(w):
+    return "Plenty of stock" if w == float("inf") else f"Stock for about {num(round(w))} week{'s' if round(w) != 1 else ''}"
+
+
 def card_head(res):
-    chips = status_chip(res.status, res.status_tone) if res.ready and res.status else ""   # no chip if not set
-    if res.key == "vaccines" and res.ready and res.extra_info.get("weeks_of_stock") is not None:
-        w = res.extra_info["weeks_of_stock"]
-        weeks = "plenty of stock" if w == float("inf") else f"Stock for about {num(round(w))} week{'s' if round(w) != 1 else ''}"
-        chips += " " + status_chip(weeks, "bad" if w < 1 else "warn" if w < 2 else "ok")
+    """Icon, title and at most ONE chip (the card's status)."""
+    chips = (status_chip(SHORT_STATUS.get(res.status, res.status), res.status_tone)
+             if res.ready and res.status else "")                                   # no chip if not set
     return (f"<div style='display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap'>"
             f"<div style='display:flex;align-items:center;gap:10px'>{ICONS[res.key]}"
             f"<span class='fw-title' style='margin:0'>{res.title}</span></div>"
@@ -593,38 +607,82 @@ def big_line(text, small=""):
             f"margin-top:16px'>{text}{tail}</div>")
 
 
-def resource_body(res):
-    """The HTML inside a ready resource card: big extra number(s), range bar(s), totals."""
+def second_line(text):
+    return (f"<div class='fw-display' style='font-weight:700;font-size:21px;line-height:1.1;letter-spacing:-0.02em;"
+            f"margin-top:8px;color:{T.INK_SOFT}'>{text}</div>")
+
+
+def face_text(q, unit, name):
+    """'+5 nurse hrs/day', or 'Nurse hours about normal'."""
+    return f"{name} about normal" if q.about_normal() else f"+{num(q.extra())} {unit}"
+
+
+def card_face(res):
+    """The face of a ready resource card: one big number and at most one smaller second line."""
     if res.key == "beds":
         q = res.quantities[0]
-        fit = ("" if res.status else " Add the flu beds you can normally use (Edit) to see if they fit.")
-        return (big_line(extra_text(q, "bed" if q.extra() == 1 else "beds")) + range_bar(q, "beds")
-                + f"<div class='fw-small' style='margin-top:10px'>About {num(q.total())} flu bed"
-                  f"{'s' if q.total() != 1 else ''} in use (normal week: about {num(round_normal(q))}).{fit}</div>")
+        return big_line(face_text(q, "bed" if q.extra() == 1 else "beds", "Beds"))
     if res.key == "staff":
         nurse, clin = res.quantities
-        shifts = res.extra_info["shifts"]
-        small = f"(≈ +{num(shifts)} shift{'s' if shifts != 1 else ''})" if not nurse.about_normal() else ""
-        return (big_line(extra_text(nurse, "nurse hours a day"), small) + range_bar(nurse, "h")
-                + big_line(extra_text(clin, "clinician hours a week")) + range_bar(clin, "h")
-                + f"<div class='fw-small' style='margin-top:10px'>In total about {num(nurse.total())} nurse hours a day "
-                  f"and {num(clin.total())} clinician hours a week for flu.</div>")
+        return big_line(face_text(nurse, "nurse hrs/day", "Nurse hours")) + second_line(
+            face_text(clin, "doctor hrs/week", "Doctor hours"))
     if res.key == "medicines":
         kits, av = res.quantities
-        return (big_line(extra_text(kits, "test kits")) + range_bar(kits, "kits")
-                + big_line(extra_text(av, "antiviral courses")) + range_bar(av, "courses")
-                + f"<div class='fw-small' style='margin-top:10px'>In total about {num(kits.total())} test kits and "
-                  f"{num(av.total())} antiviral courses a week.</div>")
-    v = res.extra_info
-    patients = v.get("patient_doses_week")
-    more = ("" if patients is not None else
-            " Add how many visitors are offered a shot and accept (Edit → More) to see patient doses.")
-    if patients is not None and v.get("weeks_of_stock") is None:
-        more = " Add your doses in stock (Edit → More) to see how long they last."
-    return (big_line(f"{num(v['staff_doses'])} staff doses to go")
-            + (big_line(f"{num(patients)} patient doses a week") if patients is not None else "")
-            + "<div class='fw-small' style='margin-top:10px'>Vaccine needs don't change with the forecast; "
-              f"only how urgent they are.{more}</div>")
+        return big_line(face_text(kits, "test kits", "Test kits")) + second_line(
+            face_text(av, "antiviral courses", "Antiviral courses"))
+    return big_line(f"{num(res.extra_info['staff_doses'])} staff doses to go")
+
+
+def range_text(q, unit):
+    """'Range +7 to +19 test kits, likely +14' (extra vs a normal week; below normal reads 'normal')."""
+    lo, mid, hi = (max(q.extra(w), 0) for w in ("low", "likely", "high"))
+
+    def f(x):
+        return f"+{num(x)}" if x > 0 else "normal"
+    if lo == hi:
+        return f"{f(hi)} {unit} whether the week is quieter or busier than expected"
+    return f"Range {f(lo)} to {f(hi)} {unit}, likely {f(mid)}"
+
+
+def card_details(res):
+    """Everything moved off the card face: ranges, totals, the vaccine extras and missing-number hints, then
+    'how we got this'. Returns HTML."""
+    lines = []
+    if res.key == "beds":
+        q = res.quantities[0]
+        lines += [range_text(q, "beds"),
+                  f"About {num(q.total())} flu bed{'s' if q.total() != 1 else ''} in use "
+                  f"(normal week: about {num(round_normal(q))})."]
+        if not res.status:
+            lines.append("Add the flu beds you can normally use (below) to see if they fit.")
+    elif res.key == "staff":
+        nurse, clin = res.quantities
+        shifts = res.extra_info["shifts"]
+        lines += [f"Nurse hours: {range_text(nurse, 'h a day')}"
+                  + ("" if nurse.about_normal() else f" (≈ +{num(shifts)} shift{'s' if shifts != 1 else ''})"),
+                  f"Doctor hours: {range_text(clin, 'h a week')}",
+                  f"In total about {num(nurse.total())} nurse hours a day and {num(clin.total())} doctor hours "
+                  f"a week for flu."]
+    elif res.key == "medicines":
+        kits, av = res.quantities
+        lines += [f"Test kits: {range_text(kits, 'kits')}", f"Antivirals: {range_text(av, 'courses')}",
+                  f"In total about {num(kits.total())} test kits and {num(av.total())} antiviral courses a week."]
+    else:
+        v = res.extra_info
+        if v.get("patient_doses_week") is not None:
+            lines.append(f"{num(v['patient_doses_week'])} patient doses a week")
+        else:
+            lines.append("Add how many visitors are offered a shot and accept (below, under More) to see patient doses.")
+        if v.get("weeks_of_stock") is not None:
+            lines.append(stock_text(v["weeks_of_stock"]))
+        elif v.get("patient_doses_week") is not None:
+            lines.append("Add your doses in stock (below, under More) to see how long they last.")
+        lines.append("Vaccine needs don't change with the forecast; only how urgent they are.")
+    body = "".join(f"<div>{esc(t)}</div>" for t in lines)
+    how = "".join(f"<div>{esc(h)}</div>" for h in res.how)
+    return (f"<div style='display:flex;flex-direction:column;gap:6px;font-size:15px'>{body}</div>"
+            f"<div class='fw-label' style='margin-top:12px'>How we got this</div>"
+            f"<div style='display:flex;flex-direction:column;gap:6px;font-size:14px;color:{T.INK_SOFT}'>{how}</div>")
 
 
 def round_normal(q):
@@ -660,6 +718,19 @@ def settings_note(x):
         preset = PRESET_LABELS.get(getattr(x, "preset", None))
         return f"Example values for a {preset} · adjust anytime" if preset else "Example values: replace with yours"
     return ""
+
+
+def settings_pill(x):
+    """The ONE settings pill on the Prepare hero: 'Demo settings', 'Example values · CHC', 'Your numbers'."""
+    from src.prepare import PRESET_SHORT
+    if getattr(x, "demo", False):
+        return "Demo settings"
+    if getattr(x, "example", False):
+        short = PRESET_SHORT.get(getattr(x, "preset", None))
+        return f"Example values · {short}" if short else "Example values"
+    if not (set(getattr(x, "values", {}) or {}) - {"shifts_per_day"}):
+        return "No numbers yet"
+    return "Your numbers"
 
 
 def preview_line(res):

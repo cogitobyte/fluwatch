@@ -1,9 +1,11 @@
 """Forecast (home): the bento screen (UI_SPEC_V4.md section 4).
 
-    Row A:  [ HERO (tall) ]  [ ring | visits ]
-                             [ sparkline     ]
-    Row B:  [ why (dark), span 2 ] [ report card ] [ confidence ]
-    Row C:  [ prep this week     ] [ your data health        ]
+    Row A:  [ HERO (2/3): band, date + confidence pills, 3 tiles ] [ ring   ]
+                                                                    [ visits ]
+    Row B:  [ why (dark), 2/3 ] [ track record, 1/3: one line + Details ]
+    Row C:  [ last 12 weeks + what's next (full width) ]
+    Row D:                                         [ See what to prepare -> ]
+The data status is a pill in the top bar (components.data_pill); the checklist is on Prepare.
 
 Other states use the same frame: no hospital open yet ("Start with your data", Demo General is one click),
 not enough history (lilac hero + sparkline only), blocked data ("Your data needs a fix").
@@ -13,7 +15,6 @@ import streamlit as st
 
 import components as K
 import data_in as DI
-import guidance as G
 import theme as T
 import workspace_state as W
 
@@ -122,49 +123,35 @@ for note in f.notes:                                   # e.g. "Country-level dat
         st.html(K.banner(note))
 
 # Row A
-a_left, a_right = st.columns(2)
+a_left, a_right = st.columns([2, 1])
 with a_left:
     st.html(K.hero(f))
 with a_right:
-    r1, r2 = st.columns(2)
-    r1.html(K.ring(h2.probabilities["High"]))
-    r2.html(K.stat_card("Flu-like visits next week", f"{h1.visits_low}–{h1.visits_high}",
+    st.html(K.ring(h2.probabilities["High"]))
+    st.html(K.stat_card("Flu-like visits next week", f"{h1.visits_low}–{h1.visits_high}",
                         f"out of about {f.expected_total_visits:,} total visits"))
-    spark_card()
 
 # Row B
-b1, b2, b3 = st.columns([2, 1, 1])
+b1, b2 = st.columns([2, 1])
 b1.html(K.why_card(K.why_chips(f, series)))
-if bt is not None:
-    b2.html(K.report_card(bt))
-b3.html(K.confidence_card(f))
+with b2, st.container(key="mcard_track"):
+    big, sub_line, details = K.track_record(bt)
+    st.html(f"<div class='fw-title'>Track record</div>"
+            f"<div class='fw-display' style='font-weight:800;font-size:26px;line-height:1.1;letter-spacing:-0.03em;"
+            f"margin-top:12px'>{big}</div>"
+            + (f"<div class='fw-small' style='color:{T.BANDS['Normal']['text']};margin-top:6px'>{sub_line}</div>"
+               if sub_line else ""))
+    with st.expander("Details"):
+        st.html((f"<div style='font-size:14px'>{K.esc(details)}</div>" if details else "")
+                + f"<div style='font-size:14px;margin-top:8px'><b>{K.esc(f.confidence)} confidence.</b> "
+                  f"{K.esc(f.confidence_reason)}</div>")
 
 # Row C
-c1, c2 = st.columns(2)
-with c1, st.container(key="wcard_prep"):
-    internal = K.DISPLAY_TO_INTERNAL
-    tier = G.readiness_tier(internal[h1.band], internal[h2.band], h2.probabilities["High"])
-    items = G.PREP_SHORT[tier]
-    keys = [f"prep::{ws.slug}::{tier}::{i}" for i in range(len(items))]
-    done = sum(bool(st.session_state.get(k)) for k in keys)
-    st.html(f"<div style='display:flex;justify-content:space-between;align-items:baseline'>"
-            f"<span class='fw-title'>Your prep this week</span>"
-            f"<span class='fw-small'>{done} of {len(items)} done</span></div>"
-            f"<div class='fw-small'>{G.HEALTH_TEAM[tier]['title']}</div>")
-    for k, text in zip(keys, items):
-        st.checkbox(text, key=k)
-    with st.container(key="prepare_link", horizontal=True, horizontal_alignment="right"):
-        st.page_link("pages/prepare.py", label="See what to prepare →")
-with c2, st.container(key="wcard_health"):
-    chip, bg, fg = K.check_status(report)
-    last = series["week_start_date"].iloc[-1]
-    st.html(f"<div class='fw-title'>Your data</div>"
-            f"<div style='margin:12px 0'>{K.pill('All checks passed' if chip == 'All good' else chip, bg, fg, extra='font-size:15px;padding:8px 16px')}</div>"
-            f"<div style='font-size:15px;color:{T.INK_SOFT}'>{len(series)} weeks · last week {K.day(last)}</div>")
-    with st.container(horizontal=True):
-        if st.button("Add this week", type="primary", key="health_add"):
-            go_to_your_data("Add one week")
-        if st.button("Upload file", key="health_upload"):
-            go_to_your_data("Upload file")
+spark_card()
+
+# Row D
+with st.container(key="forecast_next", horizontal=True, horizontal_alignment="right"):
+    if st.button("See what to prepare →", type="primary", key="btn_to_prepare"):
+        st.switch_page("pages/prepare.py")
 
 K.footer(ws)

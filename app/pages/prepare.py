@@ -1,12 +1,12 @@
 """Prepare: what to get ready for the next 1-2 weeks (PHASE3_SPEC.md section 4).
 
-    Row A:  [ HERO: +N flu visits vs a normal week, week toggle ]
-    Row A2: no settings yet -> [ What kind of hospital is this? 4 hospital-type option cards ]
-            otherwise       -> [ the type row: where the numbers come from · Change hospital type ]
-    Row B:  [ Beds ] [ Staff ]                        each card: results first, a small "Edit" pop-up with
-            [ Medicines and tests ] [ Vaccines ]      only that card's questions (extra ones under "More")
-    Row C:  [ Your prep checklist ] [ Your numbers: "Adjust your numbers" -> the full 4-step form ]
-    Row D:  [ Download weekly brief ]
+    Row A:  [ HERO: settings pill + Change | week toggle with dates | +N flu visits, about N x normal | Details ]
+    Row A2: only while no settings are saved: [ What kind of hospital is this? 4 hospital-type option cards ]
+    Row B:  [ Beds ] [ Staff ]                        each card face: one big number, at most one smaller line,
+            [ Medicines and tests ] [ Vaccines ]      one chip; ONE "Details" toggle with the ranges, totals,
+                                                      "how we got this" and that card's own number boxes
+    Row C:  [ Your prep checklist ] [ Weekly brief ]
+The settings live in ONE place: the hero pill's "Change" pop-up (hospital type, or all numbers in a dialog).
 
 All numbers come from src/prepare.py (the hospital's own settings x the forecast). Planning estimates,
 shown as ranges and as "extra vs a normal week", never as orders.
@@ -146,8 +146,8 @@ def step_form(prefix):
             st.rerun()
 
 
-def edit_card(rkey, ready, settings):
-    """The small "Edit" pop-up on a card: only that card's questions. Saving changes only those settings
+def edit_card(rkey, settings):
+    """A card's own number boxes (inside its Details toggle). Saving changes only those settings
     (so only this card moves, plus Staff's nurse hours when the Beds numbers change: they come from beds in use)."""
     main, more = CARD_QUESTIONS[rkey]
     answers = PR.to_answers(settings.values)
@@ -166,11 +166,9 @@ def edit_card(rkey, ready, settings):
         return val
 
     with st.container(key=f"edit_{rkey}"):
-        with st.popover("Edit" if ready else "Add your numbers", type="tertiary" if ready else "primary",
-                        key=f"pop_{rkey}"):
             with st.form(f"form_edit_{rkey}", border=False):
-                st.html(f"<div class='fw-title'>{K.esc(plans[1].resources[rkey].title)}</div>"
-                        "<div class='fw-small'>Only this card's numbers. Leave a box empty if you don't know it yet.</div>")
+                st.html("<div class='fw-label' style='margin-top:10px'>Your numbers for this card</div>"
+                        "<div class='fw-small'>Leave a box empty if you don't know it yet.</div>")
                 typed = {k: box(k) for k in main}
                 if more:
                     with st.expander("More"):
@@ -217,21 +215,25 @@ def preset_options():
                         f"{PR.PRESETS['staff_total'][k]} staff</div>")
 
 
-def type_row(settings):
-    """Where the numbers come from, and a "Change hospital type" pop-up."""
-    if settings.demo:
-        text = "Demo settings for this demo hospital."
-    elif settings.example and settings.preset:
-        text = f"Starting values for a {PR.PRESET_LABELS[settings.preset]}: examples, not official norms."
-    else:
-        text = "Using your own numbers."
-    with st.container(key="wcard_type", horizontal=True, vertical_alignment="center"):
-        st.html(f"<div class='fw-small' style='font-size:15px'>{K.esc(text)}</div>")
-        with st.popover("Change hospital type", key="pop_type"):
-            st.html("<div class='fw-small'>Replaces all the numbers on this page with example starting values "
-                    "for that type of hospital.</div>")
+@st.dialog("Your numbers", width="large")
+def settings_dialog():
+    step_form("dlg")
+
+
+def settings_control(settings):
+    """The ONE settings pill (hero) and its 'Change' pop-up: hospital type, or every number in a dialog."""
+    with st.container(key="ptags", horizontal=True, vertical_alignment="center", gap="small"):
+        st.html(K.pill(K.esc(K.settings_pill(settings)), "#FFFFFF", T.INK,
+                       title="Example values are examples, not official norms." if settings.example else ""),
+                width="content")
+        with st.popover("Change", key="pop_settings"):
+            st.html("<div class='fw-label'>Hospital type</div><div class='fw-small'>Replaces all the numbers on this "
+                    "page with example starting values for that type (examples, not official norms).</div>")
             for k in PR.PRESET_ORDER:
                 st.button(PR.PRESET_LABELS[k], key=f"chg_{k}", on_click=_apply_preset, args=(k,), width="stretch")
+            st.html("<div class='fw-label' style='margin-top:8px'>Or your own numbers</div>")
+            if st.button("Adjust all numbers", key="adjust_all", type="primary", width="stretch"):
+                settings_dialog()
 
 
 # ---------------------------------------------------------------- no forecast: the same fallback heroes as Forecast
@@ -266,30 +268,27 @@ init_answers(settings)
 week_label = st.session_state.get("prep_week") or "Next week"
 plan = plans[1 if week_label == "Next week" else 2]
 
-# Row A: hero
+# Row A: hero (one settings pill, dates in the week toggle, details folded away)
 head, mult, line, small = K.prepare_hero_text(plan)
 b = T.BANDS[plan.band]
 with st.container(key=f"phero_{plan.band}"):
-    tags = K.pill(f"{week_label} · {K.week_range(plan.week_start)}", T.INK, "#FFFFFF")
-    if K.settings_note(settings):
-        tags += " " + K.pill(K.settings_note(settings), "#FFFFFF", T.INK)
-    st.html(f"<div style='display:flex;gap:8px;flex-wrap:wrap'>{tags}</div>")
+    settings_control(settings)
     st.segmented_control("Week", ["Next week", "Week after"], key="prep_week", default="Next week",
-                         label_visibility="collapsed", required=True)
+                         label_visibility="collapsed", required=True,
+                         format_func=lambda o: f"{o} · {K.week_range(plans[1 if o == 'Next week' else 2].week_start)}")
     st.html(f"<div class='fw-display' style='font-weight:800;font-size:clamp(44px,6vw,72px);line-height:0.95;"
             f"letter-spacing:-0.04em;color:{T.INK if plan.band != 'Normal' else b['text']}'>{head}</div>"
             + (f"<div class='fw-display' style='font-weight:700;font-size:22px;letter-spacing:-0.02em;margin-top:8px;"
-               f"color:{T.INK}'>{mult}</div>" if mult else "")
-            + f"<div style='font-size:19px;font-weight:500;margin-top:14px;color:{b['text']}'>{line}</div>"
-            f"<div style='font-size:14px;margin-top:6px;color:{b['text']};opacity:0.85'>{small}</div>")
+               f"color:{T.INK}'>{mult}</div>" if mult else ""))
+    with st.expander("Details"):
+        st.html(f"<div style='font-size:16px;font-weight:500'>{line}</div>"
+                f"<div class='fw-small' style='font-size:14px;margin-top:4px'>{small}</div>")
 
-# Row A2: no settings yet -> the hospital-type options; otherwise the type row
+# Row A2: only while no settings are saved -> the hospital-type options
 if not settings.demo and not (set(settings.values) - {"shifts_per_day"}):
     preset_options()
-else:
-    type_row(settings)
 
-# Row B: the four resource cards (2 x 2), results first
+# Row B: the four resource cards (2 x 2): the face, then one Details toggle
 order = ["beds", "staff", "medicines", "vaccines"]
 for row in (order[:2], order[2:]):
     cols = st.columns(2)
@@ -297,21 +296,20 @@ for row in (order[:2], order[2:]):
         res = plan.resources[key]
         with col, st.container(key=f"wcard_res_{key}"):
             st.html(K.card_head(res))
-            if not res.ready:
+            if res.ready:
+                st.html(K.card_face(res))
+            else:
                 st.html("<div class='fw-display' style='font-weight:700;font-size:22px;letter-spacing:-0.02em;"
                         "margin-top:14px'>Add your numbers to see this</div>"
                         "<div class='fw-small'>Needs: "
                         + ", ".join(PR.BY_KEY[k].label[0].lower() + PR.BY_KEY[k].label[1:] for k in res.missing)
                         + ".</div>")
-                edit_card(key, False, settings)
-                continue
-            st.html(K.resource_body(res))
-            edit_card(key, True, settings)
-            with st.expander("How we got this"):
-                st.html("<div style='display:flex;flex-direction:column;gap:6px;font-size:14px'>"
-                        + "".join(f"<div>{K.esc(h)}</div>" for h in res.how) + "</div>")
+            with st.expander("Details" if res.ready else "Add your numbers"):
+                if res.ready:
+                    st.html(K.card_details(res))
+                edit_card(key, settings)
 
-# Row C: checklist with numbers + settings
+# Row C: checklist (short items; their numbers are on the cards and in the brief) + weekly brief
 c1, c2 = st.columns(2)
 internal = K.DISPLAY_TO_INTERNAL
 h1, h2 = f.horizons
@@ -319,33 +317,18 @@ tier = G.readiness_tier(internal[h1.band], internal[h2.band], h2.probabilities["
 items = G.PREP_SHORT[tier]
 numbers = [K.checklist_number(G.PREP_RESOURCE.get(t), plans[1]) for t in items]
 with c1, st.container(key="wcard_prep"):
-    keys = [f"prep::{ws.slug}::{tier}::{i}" for i in range(len(items))]       # same state as Forecast
+    keys = [f"prep::{ws.slug}::{tier}::{i}" for i in range(len(items))]
     done = sum(bool(st.session_state.get(k)) for k in keys)
     st.html(f"<div style='display:flex;justify-content:space-between;align-items:baseline'>"
             f"<span class='fw-title'>Your prep checklist</span>"
             f"<span class='fw-small'>{done} of {len(items)} done</span></div>"
-            f"<div class='fw-small'>{G.HEALTH_TEAM[tier]['title']} · numbers for next week</div>")
-    for k, text, n in zip(keys, items, numbers):
-        st.checkbox(f"{text}: {n}" if n else text, key=k)
-with c2, st.container(key="wcard_settings"):
-    note = K.settings_note(PR.Settings({}, **st.session_state[_keys()[1]]))
-    pill = (" " + K.pill(note, T.LILAC, T.LILAC_TEXT)) if note else ""
-    st.html(f"<div style='display:flex;align-items:center;gap:10px;flex-wrap:wrap'>"
-            f"<span class='fw-title' style='margin:0'>Your numbers</span>{pill}</div>"
-            "<div class='fw-small'>Every estimate on this page uses these. Change one card with its Edit link, "
-            "or go through all of them here: four short steps, from your own records.</div>")
-    with st.expander("Adjust your numbers"):
-        step_form("form")
-
-# Row D: weekly brief
-with st.container(key="wcard_brief"):
-    a, b_ = st.columns([3, 1], vertical_alignment="center")
-    a.html("<div class='fw-title'>Weekly brief</div>"
-           "<div class='fw-small'>One page with the outlook, what to ready and your checklist. Open it and print to PDF.</div>")
+            f"<div class='fw-small'>{G.HEALTH_TEAM[tier]['title']}</div>")
+    for k, text in zip(keys, items):
+        st.checkbox(text, key=k)
+with c2, st.container(key="wcard_brief"):
+    st.html("<div class='fw-title'>Weekly brief</div><div class='fw-small'>One page to share or print.</div>")
     brief = K.weekly_brief(ws, f, plans, G.HEALTH_TEAM[tier]["title"], list(zip(items, numbers)), data_to)
-    with b_:
-        st.download_button("Download weekly brief", brief.encode("utf-8"),
-                           f"fluwatch_brief_{ws.slug}_{data_to}.html", "text/html", type="primary",
-                           key="dl_brief")
+    st.download_button("Download weekly brief", brief.encode("utf-8"),
+                       f"fluwatch_brief_{ws.slug}_{data_to}.html", "text/html", type="primary", key="dl_brief")
 
 K.footer(ws)

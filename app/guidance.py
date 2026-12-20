@@ -118,7 +118,7 @@ HEALTH_TEAM = {
     },
 }
 
-# Short versions for the hospital Forecast page's "Your prep this week" card (UI v4: one short line each,
+# Short versions for the hospital Prepare page's checklist and the weekly brief (UI v4: one short line each,
 # same meaning as the long actions above, still no quantities).
 PREP_SHORT = {
     LOW: [
@@ -127,13 +127,13 @@ PREP_SHORT = {
         "Review last season's notes",
     ],
     MEDIUM: [
-        "Review staff rosters for the next 2 weeks",
-        "Check flu test kits and antivirals",
+        "Review staff rosters",
+        "Check test kits and antivirals",
         "Draft a staff alert",
     ],
     WATCH: [
-        "Review staff rosters for the next 2 weeks",
-        "Check flu test kits and antivirals",
+        "Review staff rosters",
+        "Check test kits and antivirals",
         "Draft a staff alert, don't send yet",
     ],
     HIGH: [
@@ -145,10 +145,10 @@ PREP_SHORT = {
 }
 
 # Which Prepare-page resource each short item is about, so the Prepare page can attach its number
-# (e.g. "Check flu test kits and antivirals: +14 test kits, +7 antiviral courses vs normal").
+# in the weekly brief (e.g. "Check test kits and antivirals — +14 test kits, +7 antiviral courses vs normal").
 PREP_RESOURCE = {
-    "Review staff rosters for the next 2 weeks": "staff",
-    "Check flu test kits and antivirals": "medicines",
+    "Review staff rosters": "staff",
+    "Check test kits and antivirals": "medicines",
     "Plan your vaccination dates": "vaccines",
     "Start your surge plan": "beds",
 }

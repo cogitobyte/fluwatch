@@ -277,6 +277,11 @@ def _prepare_app(at_name="Preset City Hospital"):
     return at
 
 
+def K_esc(text):
+    import components as K
+    return K.esc(text)
+
+
 def _html(at):
     return " ".join(str(h.proto.body) for h in at.get("html"))
 
@@ -296,15 +301,15 @@ def _cards(at, ws):
 
 def test_prepare_presets_and_card_edit():
     """Prepare (cloud mode): no settings -> the 4 hospital-type options; one click -> example values, results
-    and the pill 'Example values for a District Hospital · adjust anytime'; a card's Edit changes only that
-    card's settings (and only that card's numbers) and the pill goes away. Nothing written to disk."""
+    and the hero pill 'Example values · District'; a card's own boxes (in its Details) change only that card's
+    settings (and only that card's numbers) and the pill becomes 'Your numbers'. Nothing written to disk."""
     from tests.test_data_in import _button, _ok
     from tests.test_storage import changed, cloud, repo_files
     before = repo_files()
     with cloud("1"):
         at = _prepare_app()
         h = _html(at)
-        assert "What kind of hospital is this?" in h and "adjust anytime" not in h
+        assert "What kind of hospital is this?" in h and "Example values ·" not in h and "No numbers yet" in h
         assert [b.key for b in at.button if (b.key or "").startswith("preset_")] == [f"preset_{k}" for k in PR.PRESET_ORDER]
         _button(at, "preset_district").click().run()
         _ok(at)
@@ -312,7 +317,7 @@ def test_prepare_presets_and_card_edit():
         s = PR.load_settings(ws)
         assert s.example and s.preset == "district" and s.values == PR.preset_values("district")
         h = _html(at)
-        assert "Example values for a District Hospital · adjust anytime" in h
+        assert "Example values · District" in h
         assert "What kind of hospital is this?" not in h and "+23 flu visits" in h
         before_cards = _cards(at, ws)
         assert all(c[3] for c in before_cards.values())                                    # all four ready
@@ -329,7 +334,7 @@ def test_prepare_presets_and_card_edit():
         assert {k: after_cards[k] for k in ("beds", "staff", "vaccines")} == \
                {k: before_cards[k] for k in ("beds", "staff", "vaccines")}
         h = _html(at)
-        assert "adjust anytime" not in h and "Using your own numbers." in h
+        assert "Example values ·" not in h and "Your numbers" in h
         # clearing an OPTIONAL value (beds available) keeps the beds number and hides only the fit chip
         box = [n for n in at.number_input if (n.key or "").startswith(f"ed::{ws.slug}::beds_available::")][0]
         box.set_value(None)
@@ -341,13 +346,14 @@ def test_prepare_presets_and_card_edit():
         _button(at, "chg_private").click().run()
         _ok(at)
         assert PR.load_settings(ws).preset == "private"
-        assert "Example values for a Private multi-speciality hospital · adjust anytime" in _html(at)
+        assert "Example values · Private" in _html(at)
     assert not changed(before, repo_files()), changed(before, repo_files())[:5]
 
 
 def test_prepare_demo_numbers_unchanged():
     """Demo hospitals keep their own demo settings (no type pre-selected): Demo General still shows +23 flu
-    visits, +1 bed, +14 test kits and 180 staff doses, with the 'Demo settings' pill and no type options."""
+    visits, +1 bed, +14 test kits and 180 staff doses, with the 'Demo settings' pill and no type options.
+    'Less text': every number moved off a card face is still on the page, in that card's Details."""
     from src import demo
     from tests.test_data_in import _button, _ok, _upload_sample
     from tests.test_storage import cloud
@@ -363,10 +369,34 @@ def test_prepare_demo_numbers_unchanged():
         s = PR.load_settings(ws)
         assert s.demo and not s.example and s.preset is None and s.values == demo.DEMO_SETTINGS["general"]
         h = _html(at)
-        assert "Demo settings: replace with yours" in h and "What kind of hospital is this?" not in h
-        for text in ("+23 flu visits", "+1 bed", "+14 test kits", "180 staff doses to go", "40 patient doses a week",
-                     "Demo settings for this demo hospital."):
+        assert "Demo settings" in h and "What kind of hospital is this?" not in h
+        toggle = " ".join(str(e.proto) for e in at.get("button_group"))       # the week toggle shows the dates
+        assert "Next week · 1–7 Nov" in toggle and "Week after · 8–14 Nov" in toggle, toggle[:300]
+        for text in ("+23 flu visits", "about 2.4× a normal week", "+1 bed", "+5 nurse hrs/day", "+6 doctor hrs/week", "+14 test kits", "+7 antiviral courses",
+                     "180 staff doses to go", "Push now",
+                     # moved into Details: the hero lines, ranges, totals, shifts, vaccine extras
+                     "Expect a busier week than normal.", "29–49 flu-like visits expected · normal is about 17",
+                     "Range +7 to +19 kits, likely +14", "About 2 flu beds in use (normal week: about 1).",
+                     "(≈ +0.6 shifts)", "In total about 9 nurse hours a day and 10 doctor hours a week for flu.",
+                     "In total about 24 test kits and 12 antiviral courses a week.",
+                     "40 patient doses a week", "Stock for about 1 week",
+                     "Vaccine needs don't change with the forecast; only how urgent they are."):
+            assert text in h or K_esc(text) in h, text
+        import workspace_state as WS
+        f, _, feat = WS.results(ws)
+        plan = PR.plan_from(f, feat, s)[1]
+        for res in plan.resources.values():                          # every "how we got this" line
+            for line in res.how:
+                assert K_esc(line) in h, line
+        # Forecast: the track record, the confidence reason and the data line are still reachable
+        at.switch_page("pages/forecast.py").run()
+        _ok(at)
+        h = _html(at)
+        for text in ("Right in 86% of past weeks", "Rises called early 6/12 · false alarms 7 · over 160 weeks",
+                     "High confidence", K_esc(f.confidence_reason), "✓ Data OK", "213 weeks · last week 25 Oct",
+                     "29–49", "42%"):
             assert text in h, text
+        assert "Your prep this week" not in h and "Report card" not in h
         assert "Fill with demo values" not in " ".join(b.label for b in at.button)
 
 

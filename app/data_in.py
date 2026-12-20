@@ -26,11 +26,15 @@ PAGE = "pages/data_in.py"
 STEP_DELAY = 0.8                     # seconds between revealed steps
 SLOW_SECONDS = 3.0                   # engine slower than this -> show every step ticked at once
 
-SAMPLES = {
-    "general": {"file": DM.DEMOS["general"]["file"], "label": "4 years of data"},
-    "urgent": {"file": DM.DEMOS["urgent"]["file"],
-               "label": "1 year of data (shows how FluWatch handles little history)"},
-}
+def _years_label(file):
+    """'4 years of data' from the file's own number of weekly rows (213 -> 4, 57 -> 1)."""
+    rows = len((C.DEMO_DIR / file).read_text(encoding="utf-8").strip().splitlines()) - 1
+    years = max(round(rows / 52), 1)
+    return f"{years} year{'s' if years != 1 else ''} of data"
+
+
+SAMPLES = {key: {"file": DM.DEMOS[key]["file"], "label": _years_label(DM.DEMOS[key]["file"])}
+           for key in ("general", "urgent")}
 
 
 def sample_bytes(key):
@@ -245,14 +249,15 @@ def reveal_html(steps, animate):
     rows = []
     for i, s in enumerate(steps):
         small = "".join(f"<div class='fw-small' style='margin-top:2px'>{esc(m)}</div>" for m in s.small)
-        visual = f"<div style='margin-top:10px;max-width:560px'>{s.visual}</div>" if s.visual else ""
+        visual = f"<div style='margin-top:12px;width:100%'>{s.visual}</div>" if s.visual else ""   # full card width
         rows.append(
-            f"<div class='din-step' style='animation-delay:{i * STEP_DELAY:.1f}s;display:flex;gap:14px;"
-            f"align-items:flex-start;background:{T.LILAC_SOFT};border-radius:18px;padding:14px 16px'>"
+            f"<div class='din-step' style='animation-delay:{i * STEP_DELAY:.1f}s;"
+            f"background:{T.LILAC_SOFT};border-radius:18px;padding:14px 16px'>"
+            f"<div style='display:flex;gap:14px;align-items:flex-start'>"
             f"<span style='flex:none;width:30px;height:30px;border-radius:50%;background:{T.INK};color:{T.MINT};"
             f"display:flex;align-items:center;justify-content:center;font-weight:800'>✓</span>"
             f"<div style='min-width:0;flex:1'><div style='font-size:16px;font-weight:700'>{esc(s.title)}</div>"
-            f"<div style='font-size:15px;color:{T.INK_SOFT}'>{esc(s.detail)}</div>{small}{visual}</div></div>")
+            f"<div style='font-size:15px;color:{T.INK_SOFT}'>{esc(s.detail)}</div>{small}</div></div>{visual}</div>")
     go_delay = f"div.st-key-din_go_anim {{ animation-delay: {total:.1f}s; }}"
     return (f"<style>{REVEAL_CSS}{go_delay}</style>"
             f"<div class='{'din-anim' if animate else 'din-static'}' style='--din-total:{total:.1f}s'>"

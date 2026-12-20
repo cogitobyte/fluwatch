@@ -20,8 +20,8 @@ Cases (each at both widths):
   prepare_no_settings           a real (non-demo) hospital with the Demo General weeks and NO settings
                                 -> Prepare's four hospital-type options
   prepare_preset_district       the same kind of hospital after one click on "District Hospital"
-                                -> results with the "Example values for a District Hospital" pill
-  prepare_card_edit             ... with the Beds card's "Edit" pop-up open (only its own questions)
+                                -> results with the "Example values · District" pill
+  prepare_card_edit             ... with the Beds card's "Details" open (ranges, how we got this, its own boxes)
 The crafted files are written to a temporary folder and uploaded through the real drop box. The app runs in
 local mode on a free port (its own server, stopped at the end); the hospitals it saves are removed again.
 """
@@ -238,10 +238,10 @@ def take_all(url, files, only=()):
                     go_prepare(page)
                 if case in ("prepare_preset_district", "prepare_card_edit"):
                     page.get_by_role("button", name="District Hospital").click()
-                    settle(page, "adjust anytime")
+                    settle(page, "Example values · District")
                 if case == "prepare_card_edit":
-                    page.locator(".st-key-edit_beds button").first.click()          # the Beds card's Edit
-                    page.locator('[data-testid="stPopoverBody"]').first.wait_for(state="visible", timeout=30_000)
+                    page.locator(".st-key-wcard_res_beds summary").first.click()     # the Beds card's Details
+                    page.get_by_text("Your numbers for this card").first.wait_for(state="visible", timeout=30_000)
                     settle(page)
                 if case == "weekly_brief":
                     shoot_brief(page, browser, width, OUT / f"{case}_{width}.png")

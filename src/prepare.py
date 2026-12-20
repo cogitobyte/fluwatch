@@ -100,6 +100,7 @@ OPTIONAL = {"beds": ["beds_available"], "staff": [], "medicines": [],
 PRESET_ORDER = ["phc", "chc", "district", "private"]
 PRESET_LABELS = {"phc": "Primary Health Centre (PHC)", "chc": "Community Health Centre (CHC)",
                  "district": "District Hospital", "private": "Private multi-speciality hospital"}
+PRESET_SHORT = {"phc": "PHC", "chc": "CHC", "district": "District", "private": "Private"}   # for the page pill
 PRESETS = {   #                               PHC   CHC   District  Private
     "admit_pct":          dict(zip(PRESET_ORDER, (2,    5,    8,        10))),    # admitted per 100 flu-like
     "stay_days":          dict(zip(PRESET_ORDER, (2,    3,    4,        4))),

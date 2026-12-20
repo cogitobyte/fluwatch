@@ -107,12 +107,12 @@ div[data-baseweb="input"]:focus-within, [data-testid="stNumberInputContainer"]:f
 [data-testid="stDialog"] [data-testid="stNumberInput"] button:hover {{ background: {LILAC} !important; }}
 .st-key-wcard_settings [data-testid="stNumberInputContainer"],
 [data-testid="stDialog"] [data-testid="stNumberInputContainer"] {{ padding-right: 4px; }}
-/* ...and in the card "Edit" pop-ups on Prepare */
-[data-testid="stPopoverBody"] [data-testid="stNumberInput"] button {{
+/* ...and in each Prepare card's own number boxes (inside its Details toggle) */
+div[class*="st-key-edit_"] [data-testid="stNumberInput"] button {{
   display: flex !important; align-items: center; justify-content: center; width: 38px; height: 38px;
   margin: auto 3px; border-radius: 999px !important; border: none !important; background: {LILAC_SOFT} !important;
   color: {INK} !important; }}
-[data-testid="stPopoverBody"] [data-testid="stNumberInput"] button:hover {{ background: {LILAC} !important; }}
+div[class*="st-key-edit_"] [data-testid="stNumberInput"] button:hover {{ background: {LILAC} !important; }}
 [data-testid="stPopoverBody"] {{ min-width: min(440px, 92vw); }}
 /* Prepare: hospital-type option cards (one click fills example starting values) */
 div[class*="st-key-preset_opt_"] button {{ width: 100%; min-height: 96px; border-radius: 22px !important;
@@ -122,10 +122,12 @@ div[class*="st-key-preset_opt_"] button > div {{ width: 100%; justify-content: f
 div[class*="st-key-preset_opt_"] button:hover {{ border-color: {PURPLE} !important; background: {LILAC} !important; }}
 div[class*="st-key-preset_opt_"] button p {{ font-family: 'Unbounded', 'Outfit', sans-serif; font-weight: 700;
   font-size: 16px; letter-spacing: -0.02em; color: {INK}; white-space: normal; text-align: left; }}
-/* Prepare: the small "Edit" link on each resource card */
-div[class*="st-key-edit_"] button {{ min-height: 30px; padding: 2px 12px !important; border-radius: 999px !important; }}
-div[class*="st-key-edit_"] button p {{ color: {PURPLE}; font-weight: 600; font-size: 14px; }}
-div[class*="st-key-edit_"] button[kind*="primary"] p {{ color: #FFFFFF; }}
+/* Prepare hero: the one settings pill + its small "Change" pop-up button */
+.st-key-ptags [data-testid="stPopover"] button {{ min-height: 32px; padding: 0 14px !important; background: rgba(255,255,255,0.7); }}
+.st-key-ptags [data-testid="stPopover"] button p {{ font-size: 13px; font-weight: 600; }}
+/* Forecast: the Track record card (mint, holds a Details toggle); Row B cards share a height */
+div[class*="st-key-mcard"] {{ background: {MINT}; border-radius: {R_CARD}px; padding: {PAD}px; min-height: 220px; }}
+.fw-sr {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }}
 .fw-hint {{ margin-top: -10px; margin-bottom: 4px; }}
 .fw-preview {{ background: {LILAC_SOFT}; border-radius: 16px; padding: 12px 16px; font-size: 15px; font-weight: 600;
   color: {INK}; margin: 6px 0 4px; }}
@@ -237,7 +239,7 @@ div[class*="st-key-wcard"] [data-testid="stVerticalBlock"], div[class*="st-key-l
 .fw-display {{ font-family: {DISPLAY_FONT}; }}
 .fw-aside {{ font-family: {BODY_FONT}; font-weight: 500; font-size: 15px; color: {INK_SOFT}; letter-spacing: 0;
   white-space: nowrap; }}
-.fw-hero {{ min-height: 540px; }}                      /* = the right column: ring/visits row + sparkline card */
+.fw-hero {{ min-height: 420px; }}                      /* = the right column: ring card + visits card (2 x 202 + gap) */
 .fw-tiles {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }}
 .fw-rowb {{ min-height: 262px; }}                     /* Row B cards share one height */
 .fw-tall {{ min-height: 360px; }}                     /* side cards next to a fallback hero (~360px) */

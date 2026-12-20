@@ -37,10 +37,20 @@ K.step_bar(st.session_state.din_step, ws, f)
 
 st.html(f"""<style>
 .st-key-wcard_din_drop [data-testid="stFileUploaderDropzone"] {{ min-height: 150px; }}
-.st-key-din_chips [data-testid="stButton"] button {{ height: auto; min-height: 44px; padding: 10px 18px !important;
-  white-space: normal; text-align: left; border-radius: 22px !important; }}
+div[class*="st-key-din_sample_"] {{ background: {T.LILAC_SOFT}; border-radius: 22px; padding: 16px 18px;
+  gap: 4px !important; height: 100%; }}
+div[class*="st-key-din_sample_on"] {{ background: {T.INK}; }}
+div[class*="st-key-din_sample_"] [data-testid="stButton"] button {{ background: transparent !important;
+  border: none !important; padding: 0 !important; min-height: 0; height: auto; justify-content: flex-start; }}
+div[class*="st-key-din_sample_"] [data-testid="stButton"] button p {{ font-family: 'Outfit', sans-serif;
+  font-weight: 700; font-size: 16px; color: {T.INK}; text-align: left; white-space: nowrap; }}
+div[class*="st-key-din_sample_on"] [data-testid="stButton"] button p {{ color: #FFFFFF; }}
+.din-years {{ font-size: 14px; color: {T.INK_SOFT}; }}
+div[class*="st-key-din_sample_on"] .din-years {{ color: #CFC8E8; }}
 div[class*="st-key-din_dl_"] button {{ background: transparent !important; border: none !important; min-height: 28px;
-  padding: 0 4px !important; text-decoration: underline; color: {T.PURPLE} !important; font-size: 13px; }}
+  padding: 0 !important; text-decoration: underline; font-size: 13px; }}
+div[class*="st-key-din_dl_"] button p {{ color: {T.PURPLE}; font-size: 13px; }}
+div[class*="st-key-din_sample_on"] div[class*="st-key-din_dl_"] button p {{ color: {T.MINT}; }}
 @media (max-width: 640px) {{
   .din-fname {{ font-size: 15px; }}
 }}
@@ -100,11 +110,12 @@ if st.session_state.din_step == 1:
             st.html("<div class='fw-label' style='margin-top:6px'>No data yet? Try a sample file:</div>")
             pending = st.session_state.din_pending
             with st.container(key="din_chips"):
-                for key, s in DI.SAMPLES.items():
+                cols = st.columns(2)                             # two equal cards; the picked one is dark
+                for col, (key, s) in zip(cols, DI.SAMPLES.items()):
                     chosen = pending is not None and pending["kind"] == "sample" and pending["key"] == key
-                    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-                        st.button(f"{s['file']} · {s['label']}", key=f"din_chip_{key}", on_click=pick_sample,
-                                  args=(key,), type="primary" if chosen else "secondary")
+                    with col, st.container(key=f"din_sample_{'on' if chosen else 'off'}_{key}"):
+                        st.button(s["file"], key=f"din_chip_{key}", on_click=pick_sample, args=(key,), width="stretch")
+                        st.html(f"<div class='din-years'>{s['label']}</div>")
                         st.download_button("Download", DI.sample_bytes(key), s["file"], "text/csv", key=f"din_dl_{key}")
         with t_week:
             st.html("<div class='fw-title'>Add one week</div>"
