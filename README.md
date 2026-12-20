@@ -333,21 +333,30 @@ whose numbers are missing shows "Add your numbers to see this". The only pre-fil
 (labelled, editable). The demo hospitals get example numbers marked `"demo": true`, shown with a
 "Demo settings: replace with yours" pill. They are never loaded for a real workspace.
 
-| Group | Setting | Unit | Demo General | Demo Urgent Care |
+| Step | Question | Answer → stored as | Demo General | Demo Urgent Care |
 |---|---|---|---|---|
-| Beds | Flu-like visits admitted | % | 8 | 5 |
-| Beds | Average stay of a flu admission | days | 4 | 2 |
-| Beds | Flu beds normally available | beds | 6 | 3 |
-| Staff | Patients per nurse per shift (wards) | patients | 5 | 5 |
+| Beds | Out of 100 flu-like patients, how many do you admit? | of 100 → % | 8 | 5 |
+| Beds | How many days does a flu patient usually stay? | days | 4 | 2 |
+| Beds | Flu beds you can normally use | beds | 6 | 3 |
+| Staff | One nurse looks after how many patients? | patients | 5 | 5 |
 | Staff | Nurse shifts per day | shifts | 3 | 3 |
-| Staff | Clinician minutes per flu-like visit (OPD/ER) | minutes | 15 | 12 |
-| Medicines and tests | Flu-like visits tested for flu | % | 60 | 60 |
-| Medicines and tests | Flu-like visits given antivirals | % | 30 | 30 |
-| Vaccines | Total staff | people | 400 | 120 |
-| Vaccines | Staff already vaccinated this season | % | 55 | 55 |
-| Vaccines | Visitors offered a flu shot | % | 10 | 10 |
-| Vaccines | Offers accepted | % | 40 | 40 |
-| Vaccines | Vaccine doses in stock | doses | 150 | 60 |
+| Staff | How many minutes does a doctor spend per flu patient? | minutes | 15 | 12 |
+| Medicines and tests | Out of 100 flu-like patients, how many get a flu test? | of 100 → % | 60 | 60 |
+| Medicines and tests | Out of 100 flu-like patients, how many get antiviral medicine? | of 100 → % | 30 | 30 |
+| Vaccines | How many staff do you have? | staff | 400 | 120 |
+| Vaccines | How many staff are already vaccinated? | count → % of staff | 220 (55%) | 66 (55%) |
+| Vaccines | Out of 100 visitors, how many are offered a flu shot? | of 100 → % | 10 | 10 |
+| Vaccines | Of those 100 offered, how many say yes? | of 100 → % | 40 | 40 |
+| Vaccines | Flu vaccine doses in stock | doses | 150 | 60 |
+
+**The form** ("Your numbers") asks these as plain questions in **counts**, in four steps (Beds → Staff →
+Medicines and tests → Vaccines). Each question has +/− steppers, limits and a one-line hint. Under each step,
+a live preview shows that card's result for next week with the numbers as typed (for example "About 2 flu
+beds in use, +1 vs a normal week · Fits"). `settings.json` keeps the same rates as before
+(`PR.from_answers` / `PR.to_answers`): "8 of 100" is stored as 8%, and "220 of 400 staff vaccinated" as 55%.
+So the formulas below are unchanged. **Fill with demo values** only fills the form. Saved without changes,
+the numbers stay labelled "Example values: replace with yours" (in any workspace) until any value is edited.
+"Add your numbers" on a card opens the same form at the first step that's missing an answer.
 
 **Formulas** (`src/prepare.py`). They are applied to the low / likely / high flu-like visits **V** and to the
 normal week **V₀**. Extra = value(V) − value(V₀), shown as "about normal" when it rounds to 0 or less:

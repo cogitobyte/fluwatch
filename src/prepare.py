@@ -90,7 +90,8 @@ NEEDS = {
 @dataclass
 class Settings:
     values: dict                     # key -> number (missing keys are "not set")
-    demo: bool = False
+    demo: bool = False               # a demo hospital's own example settings
+    example: bool = False            # example values filled in with "Fill with demo values", not yet edited
 
     def get(self, key):
         return self.values.get(key)
@@ -129,17 +130,100 @@ def load_settings(workspace):
         raw = {}
     values, _ = validate(raw.get("values", {}))
     values.setdefault("shifts_per_day", SHIFTS_PER_DAY_DEFAULT)
-    return Settings(values, demo=bool(raw.get("demo")) and workspace.is_demo)
+    return Settings(values, demo=bool(raw.get("demo")) and workspace.is_demo, example=bool(raw.get("example")))
 
 
-def save_settings(workspace, values, demo=False):
-    """Validate and save. Returns {key: error}; nothing is saved if there are errors. Saving your own numbers
-    clears the demo flag (the 'Demo settings' pill disappears)."""
+def save_settings(workspace, values, demo=False, example=False):
+    """Validate and save. Returns {key: error}; nothing is saved if there are errors.
+    demo:    a demo hospital's own example settings (only ever honoured in a demo workspace).
+    example: values put in with "Fill with demo values" and saved WITHOUT any edit: still labelled
+             "Example values: replace with yours" (any workspace). Your own numbers clear both."""
     clean, errors = validate(values)
     if errors:
         return errors
-    (workspace.path / "settings.json").write_text(json.dumps({"demo": bool(demo), "values": clean}, indent=2))
+    (workspace.path / "settings.json").write_text(
+        json.dumps({"demo": bool(demo), "example": bool(example) and not demo, "values": clean}, indent=2))
     return {}
+
+
+# ---------------------------------------------------------------- plain questions (what the form asks)
+#
+# The form asks in COUNTS ("out of 100 flu-like patients, how many ...?", "how many staff are vaccinated?");
+# settings.json keeps the same rates as before, so every formula and test above is unchanged.
+#   "out of 100" answers  <-> the same number as a %       (8 of 100 -> 8%)
+#   staff vaccinated count <-> % of total staff             (220 of 400 -> 55%)
+
+@dataclass(frozen=True)
+class Question:
+    key: str                         # the answer key (same as the setting key, except staff_vaccinated)
+    group: str
+    text: str
+    hint: str
+    unit: str
+    lo: float
+    hi: float
+    step: float = 1.0
+
+
+QUESTIONS = [
+    Question("admit_pct", "Beds", "Out of 100 flu-like patients, how many do you admit?",
+             "Count last season's flu-like patients who became an admission, per 100.", "of 100", 0, 100),
+    Question("stay_days", "Beds", "How many days does a flu patient usually stay?",
+             "Average length of stay for flu or pneumonia admissions.", "days", 0.5, 30, 0.5),
+    Question("beds_available", "Beds", "Flu beds you can normally use",
+             "Beds you can usually give to flu patients in a normal week.", "beds", 0, 5000),
+    Question("patients_per_nurse", "Staff", "One nurse looks after how many patients?",
+             "Your usual ward ratio per shift.", "patients", 1, 20),
+    Question("shifts_per_day", "Staff", "Nurse shifts per day",
+             "3 shifts of 8 hours is common.", "shifts", 1, 4),
+    Question("minutes_per_visit", "Staff", "How many minutes does a doctor spend per flu patient?",
+             "Typical OPD or ER consultation time.", "minutes", 1, 120),
+    Question("tested_pct", "Medicines and tests", "Out of 100 flu-like patients, how many get a flu test?",
+             "Tests used last season per 100 flu-like patients.", "of 100", 0, 100),
+    Question("antiviral_pct", "Medicines and tests", "Out of 100 flu-like patients, how many get antiviral medicine?",
+             "Antiviral courses given last season per 100 flu-like patients.", "of 100", 0, 100),
+    Question("staff_total", "Vaccines", "How many staff do you have?",
+             "Everyone who should be offered a staff flu shot.", "staff", 1, 100000),
+    Question("staff_vaccinated", "Vaccines", "How many staff are already vaccinated?",
+             "A count from your staff vaccination log (not a percentage).", "staff", 0, 100000),
+    Question("offered_pct", "Vaccines", "Out of 100 visitors, how many are offered a flu shot?",
+             "How often a flu shot is offered at a visit.", "of 100", 0, 100),
+    Question("accept_pct", "Vaccines", "Of those 100 offered, how many say yes?",
+             "Uptake among those offered.", "of 100", 0, 100),
+    Question("doses_in_stock", "Vaccines", "Flu vaccine doses in stock",
+             "Count from your pharmacy or cold store.", "doses", 0, 1_000_000),
+]
+QUESTIONS_BY_GROUP = {g: [q for q in QUESTIONS if q.group == g] for g in GROUPS}
+
+
+def to_answers(values):
+    """Stored settings -> form answers (counts). 55% of 400 staff -> 220 staff vaccinated."""
+    ans = {k: v for k, v in values.items() if k != "staff_vaccinated_pct"}
+    pct, staff = values.get("staff_vaccinated_pct"), values.get("staff_total")
+    if pct is not None and staff is not None:
+        ans["staff_vaccinated"] = int(round(pct * staff / 100))
+    return ans
+
+
+def from_answers(answers):
+    """Form answers (counts) -> stored settings (rates). Returns (values, {key: error}).
+    8 of 100 -> 8 (%); 220 of 400 staff vaccinated -> 55 (%). Empty answers are 'not set'."""
+    values, errors = {}, {}
+    for q in QUESTIONS:
+        v = answers.get(q.key)
+        if v is None or v == "":
+            continue
+        if q.key == "staff_vaccinated":
+            staff = answers.get("staff_total")
+            if staff in (None, "") or float(staff) <= 0:
+                errors[q.key] = "Enter how many staff you have first."
+            elif float(v) > float(staff):
+                errors[q.key] = f"Staff vaccinated ({v:g}) can't be more than total staff ({float(staff):g})."
+            else:
+                values["staff_vaccinated_pct"] = 100 * float(v) / float(staff)
+            continue
+        values[q.key] = v                                         # "out of 100" answers are already a %
+    return values, errors
 
 
 # ---------------------------------------------------------------- numbers
@@ -194,6 +278,7 @@ class PrepPlan:
     total_visits: int
     resources: dict                  # key -> Resource
     demo_settings: bool = False
+    example_settings: bool = False      # 'Fill with demo values', saved unedited
 
     @property
     def extra_visits(self):
@@ -340,7 +425,7 @@ def plan_week(hz, total_visits, baseline, baseline_note, settings, urgency):
                  f"{_pct(s.get('accept_pct'))} accept = {_n(per_week, 0)} patient doses a week.",
                  f"{s.get('doses_in_stock'):,} doses ÷ ({_n(per_week)} a week + {_n(staff_left, 0)} staff doses ÷ 2) "
                  f"= stock for {_n(weeks)} weeks."])
-    return PrepPlan(hz.h, hz.week_start, hz.band, visits, baseline, baseline_note, total_visits, res, s.demo)
+    return PrepPlan(hz.h, hz.week_start, hz.band, visits, baseline, baseline_note, total_visits, res, s.demo, s.example)
 
 
 def plan_from(forecast, feat, settings):

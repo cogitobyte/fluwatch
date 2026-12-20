@@ -3,18 +3,22 @@
     Row A:  [ HERO: +N flu visits vs a normal week, week toggle ]
     Row B:  [ Beds ] [ Staff ]
             [ Medicines and tests ] [ Vaccines ]
-    Row C:  [ Your prep checklist ] [ Your numbers (settings) ]
+    Row C:  [ Your prep checklist ] [ Your numbers: 4-step question form with live preview ]
     Row D:  [ Download weekly brief ]
 
 All numbers come from src/prepare.py (the hospital's own settings x the forecast). Planning estimates,
 shown as ranges and as "extra vs a normal week", never as orders.
 """
+import json
+import math
+
 import streamlit as st
 
 import components as K
 import guidance as G
 import theme as T
 import workspace_state as W
+from src import demo as DEMO
 from src import prepare as PR
 
 ws = W.current()
@@ -25,38 +29,108 @@ data_to = series["week_start_date"].iloc[-1] if series is not None else None
 K.header("Prepare", ws, data_to)
 
 
-def settings_inputs(groups, values, prefix):
-    """Number inputs for the given setting groups; empty = not set. Returns {key: value or None}."""
-    out = {}
-    for g in groups:
-        st.html(f"<div class='fw-label' style='margin-top:6px;color:{T.INK}'><b>{g}</b></div>")
-        cols = st.columns(2)
-        for i, s in enumerate(x for x in PR.SETTINGS if x.group == g):
-            with cols[i % 2]:
-                out[s.key] = st.number_input(
-                    f"{s.label} ({s.unit})", min_value=float(s.lo), max_value=float(s.hi),
-                    value=None if values.get(s.key) is None else float(values[s.key]),
-                    step=1.0 if s.whole else 0.5, format="%.0f" if s.whole else "%g",
-                    help=s.hint, placeholder="not set", key=f"{prefix}_{s.key}")
-    return out
+# ---------------------------------------------------------------- "Your numbers": a 4-step question form
+#
+# The questions ask in counts (src/prepare.py QUESTIONS); settings.json keeps rates. Answers live in
+# st.session_state[A_KEY] so they survive moving between steps (Streamlit forgets widgets that aren't drawn).
+# Flags: demo = a demo hospital's own settings; example = "Fill with demo values", not edited since.
+# Any edit clears both, so a pill is shown only while the numbers really are someone else's.
+
+STEP_LABELS = {"Beds": "1 Beds", "Staff": "2 Staff", "Medicines and tests": "3 Medicines", "Vaccines": "4 Vaccines"}
+STEP_RESOURCE = {"Beds": "beds", "Staff": "staff", "Medicines and tests": "medicines", "Vaccines": "vaccines"}
 
 
-def save(new_values, settings):
-    merged = {**settings.values, **{k: v for k, v in new_values.items()}}
-    merged = {k: v for k, v in merged.items() if v is not None}
-    errors = PR.save_settings(ws, merged, demo=False)
-    for e in errors.values():
-        st.error(e)
-    return not errors
+def _keys():
+    slug = ws.path.name
+    return f"answers::{slug}", f"answer_flags::{slug}", f"answers_src::{slug}"
+
+
+def init_answers(settings):
+    """Load the saved settings into the form once, and again whenever the saved file changes."""
+    a_key, f_key, src_key = _keys()
+    src = json.dumps([settings.values, settings.demo, settings.example], sort_keys=True)
+    if st.session_state.get(src_key) != src:
+        st.session_state[a_key] = PR.to_answers(settings.values)
+        st.session_state[f_key] = {"demo": settings.demo, "example": settings.example}
+        st.session_state[src_key] = src
+
+
+def _edited(wkey, qkey):
+    a_key, f_key, _ = _keys()
+    st.session_state[a_key][qkey] = st.session_state[wkey]
+    st.session_state[f_key] = {"demo": False, "example": False}        # your own number now
+
+
+def _fill_demo():
+    a_key, f_key, _ = _keys()
+    demo_key = ws.profile.get("demo") or "general"            # a real hospital gets Demo General's examples
+    st.session_state[a_key] = PR.to_answers(DEMO.DEMO_SETTINGS[demo_key])
+    st.session_state[f_key] = {"demo": False, "example": True}
+
+
+def _go(step_key, delta):
+    i = PR.GROUPS.index(st.session_state[step_key]) + delta
+    st.session_state[step_key] = PR.GROUPS[max(0, min(i, len(PR.GROUPS) - 1))]
+
+
+def answers_to_values(answers):
+    values, errors = PR.from_answers(answers)
+    values.setdefault("shifts_per_day", PR.SHIFTS_PER_DAY_DEFAULT)
+    clean, errs = PR.validate(values)
+    return clean, {**errors, **errs}
+
+
+def step_form(prefix):
+    """The step pills, the current step's questions with +/- steppers, a live preview and the buttons."""
+    a_key, f_key, _ = _keys()
+    answers, flags = st.session_state[a_key], st.session_state[f_key]
+    step_key = f"{prefix}_step::{ws.path.name}"
+    st.session_state.setdefault(step_key, PR.GROUPS[0])
+    st.segmented_control("Step", PR.GROUPS, key=step_key, format_func=STEP_LABELS.get, required=True,
+                         label_visibility="collapsed")
+    step = st.session_state[step_key]
+    i = PR.GROUPS.index(step)
+    st.html(f"<div class='fw-label' style='margin-top:4px'>Step {i + 1} of {len(PR.GROUPS)} · {step}</div>")
+
+    for q in PR.QUESTIONS_BY_GROUP[step]:
+        wkey = f"{prefix}::{ws.path.name}::{q.key}"
+        v = answers.get(q.key)
+        st.session_state[wkey] = None if v is None else min(max(float(v), q.lo), q.hi)
+        st.number_input(q.text, min_value=float(q.lo), max_value=float(q.hi), value=None, step=float(q.step),
+                        format="%g" if q.step < 1 else "%.0f", placeholder="not set", key=wkey,
+                        on_change=_edited, args=(wkey, q.key))
+        st.html(f"<div class='fw-small fw-hint'>{K.esc(q.hint)}</div>")
+
+    # live preview: this step's card for next week, with the numbers exactly as typed (saved or not)
+    values, errors = answers_to_values(answers)
+    res = PR.plan_from(f, feat, PR.Settings(values))[1].resources[STEP_RESOURCE[step]]
+    st.html(f"<div class='fw-preview'><span class='fw-label'>Next week</span><br>→ {K.esc(K.preview_line(res))}</div>")
+
+    saved = PR.load_settings(ws)
+    unsaved = (set(values) != set(saved.values)
+               or any(not math.isclose(values[k], saved.values[k]) for k in values)
+               or flags != {"demo": saved.demo, "example": saved.example})
+    row = st.container(horizontal=True, vertical_alignment="center", key=f"{prefix}_steps_nav")
+    with row:
+        st.button("← Back", key=f"{prefix}_back", on_click=_go, args=(step_key, -1), disabled=i == 0)
+        st.button("Next →", key=f"{prefix}_next", on_click=_go, args=(step_key, 1), disabled=i == len(PR.GROUPS) - 1)
+        clicked = st.button("Save", type="primary", key=f"{prefix}_save")
+        has_own = set(saved.values) - {"shifts_per_day"}                 # 3 shifts is pre-filled, not "saved"
+        st.html(f"<span class='fw-small'>{'Not saved yet' if unsaved else 'Saved' if has_own else ''}</span>")
+    st.button("Fill with demo values", key=f"{prefix}_fill", on_click=_fill_demo,
+              help="Fills the form with example numbers. They stay labelled as examples until you change one.")
+    if clicked:
+        if errors:
+            for e in errors.values():
+                st.error(e)
+        else:
+            PR.save_settings(ws, values, demo=flags["demo"], example=flags["example"])
+            st.rerun()
 
 
 @st.dialog("Your numbers", width="large")
-def settings_dialog(groups):
-    settings = PR.load_settings(ws)
-    st.html("<div class='fw-small'>Planning numbers from your own records. Leave a box empty if you don't know it yet.</div>")
-    vals = settings_inputs(groups, settings.values, "dlg")
-    if st.button("Save", type="primary", key="dlg_save") and save(vals, settings):
-        st.rerun()
+def settings_dialog():
+    step_form("dlg")
 
 
 def go_to(page, tab=None):
@@ -98,6 +172,7 @@ if f.status != "forecast":
 # ---------------------------------------------------------------- the plan
 settings = PR.load_settings(ws)
 plans = PR.plan_from(f, feat, settings)
+init_answers(settings)
 week_label = st.session_state.get("prep_week") or "Next week"
 plan = plans[1 if week_label == "Next week" else 2]
 
@@ -106,8 +181,8 @@ head, mult, line, small = K.prepare_hero_text(plan)
 b = T.BANDS[plan.band]
 with st.container(key=f"phero_{plan.band}"):
     tags = K.pill(f"{week_label} · {K.week_range(plan.week_start)}", T.INK, "#FFFFFF")
-    if settings.demo:
-        tags += " " + K.pill("Demo settings: replace with yours", "#FFFFFF", T.INK)
+    if K.settings_note(settings):
+        tags += " " + K.pill(K.settings_note(settings), "#FFFFFF", T.INK)
     st.html(f"<div style='display:flex;gap:8px;flex-wrap:wrap'>{tags}</div>")
     st.segmented_control("Week", ["Next week", "Week after"], key="prep_week", default="Next week",
                          label_visibility="collapsed", required=True)
@@ -133,7 +208,8 @@ for row in (order[:2], order[2:]):
                         + ", ".join(PR.BY_KEY[k].label[0].lower() + PR.BY_KEY[k].label[1:] for k in res.missing)
                         + ".</div>")
                 if st.button("Add your numbers", type="primary", key=f"add_{key}"):
-                    settings_dialog(K.RESOURCE_SETTINGS_GROUPS[key])
+                    st.session_state[f"dlg_step::{ws.path.name}"] = PR.BY_KEY[res.missing[0]].group   # first gap
+                    settings_dialog()
                 continue
             st.html(K.resource_body(res))
             with st.expander("How we got this"):
@@ -157,18 +233,13 @@ with c1, st.container(key="wcard_prep"):
     for k, text, n in zip(keys, items, numbers):
         st.checkbox(f"{text}: {n}" if n else text, key=k)
 with c2, st.container(key="wcard_settings"):
-    pill = (" " + K.pill("Demo settings: replace with yours", T.LILAC, T.LILAC_TEXT)) if settings.demo else ""
+    note = K.settings_note(PR.Settings({}, **st.session_state[_keys()[1]]))
+    pill = (" " + K.pill(note, T.LILAC, T.LILAC_TEXT)) if note else ""
     st.html(f"<div style='display:flex;align-items:center;gap:10px;flex-wrap:wrap'>"
             f"<span class='fw-title' style='margin:0'>Your numbers</span>{pill}</div>"
-            "<div class='fw-small'>From your own records. Every estimate on this page uses these.</div>")
-    with st.form("settings_form", border=False):
-        tabs = st.tabs(PR.GROUPS)
-        vals = {}
-        for tab, g in zip(tabs, PR.GROUPS):
-            with tab:
-                vals.update(settings_inputs([g], settings.values, "form"))
-        if st.form_submit_button("Save", type="primary") and save(vals, settings):
-            st.rerun()
+            "<div class='fw-small'>Answer from your own records, four short steps. Leave a box empty if you "
+            "don't know it yet. Every estimate on this page uses these.</div>")
+    step_form("form")
 
 # Row D: weekly brief
 with st.container(key="wcard_brief"):

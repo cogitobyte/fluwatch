@@ -172,6 +172,38 @@ def test_demo_general_hand_check():
     assert round(v.extra_info["weeks_of_stock"], 1) == 1.2 and v.status == "Push vaccination now"
 
 
+def test_answers_convert_to_rates():
+    """The form asks in counts; settings.json keeps rates (so every formula above is unchanged)."""
+    v, err = PR.from_answers({"admit_pct": 8, "staff_total": 400, "staff_vaccinated": 220, "accept_pct": 40})
+    assert not err and v["admit_pct"] == 8 and v["accept_pct"] == 40          # 8 of 100 -> 8%
+    assert math.isclose(v["staff_vaccinated_pct"], 55.0) and "staff_vaccinated" not in v   # 220 of 400 -> 55%
+    assert PR.to_answers({"staff_total": 400, "staff_vaccinated_pct": 55})["staff_vaccinated"] == 220
+    from src import demo
+    for key, d in demo.DEMO_SETTINGS.items():                                    # round trip, both demos
+        back, err = PR.from_answers(PR.to_answers(d))
+        assert not err and back.keys() == d.keys(), key
+        assert all(math.isclose(back[k], d[k]) for k in d), key
+    _, err = PR.from_answers({"staff_total": 100, "staff_vaccinated": 150})
+    assert "staff_vaccinated" in err                                            # can't exceed total staff
+    _, err = PR.from_answers({"staff_vaccinated": 10})
+    assert "staff_vaccinated" in err                                            # needs total staff
+    assert PR.from_answers({"admit_pct": None, "stay_days": ""}) == ({}, {})   # empty = not set
+
+
+def test_example_values_marker():
+    """'Fill with demo values' saved unedited keeps the 'example values' label in ANY workspace; own numbers
+    clear it. The old demo flag still never loads in a real workspace (P7)."""
+    from src import demo
+    from src.hospital import Workspace
+    with tempfile.TemporaryDirectory() as tmp:
+        real = Workspace.create("Example Clinic", root=Path(tmp))
+        assert PR.save_settings(real, demo.DEMO_SETTINGS["general"], example=True) == {}
+        s = PR.load_settings(real)
+        assert s.example and not s.demo and s.values == demo.DEMO_SETTINGS["general"]
+        PR.save_settings(real, {**demo.DEMO_SETTINGS["general"], "beds_available": 9})
+        assert not PR.load_settings(real).example
+
+
 ALL_TESTS = [
     ("P1 formulas on a hand-worked example", test_formulas_hand_worked),
     ("P2 extra clamps at 'about normal'", test_extra_clamps_at_about_normal),
@@ -184,6 +216,8 @@ ALL_TESTS = [
     ("P9 normal-week baseline and fallback", test_baseline_rule_and_fallback),
     ("P10 rounding and likely inside the range", test_round_step_and_range_order),
     ("P11 Demo General hand-check numbers", test_demo_general_hand_check),
+    ("P12 form answers (counts) convert to stored rates", test_answers_convert_to_rates),
+    ("P13 'example values' marker", test_example_values_marker),
 ]
 
 

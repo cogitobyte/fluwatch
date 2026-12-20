@@ -291,6 +291,7 @@ def test_no_place_names_in_hospital_flow():
     texts += [t for items in G.PREP_SHORT.values() for t in items] + [v["title"] for v in G.HEALTH_TEAM.values()]
     from src import prepare as PR
     texts += [x for st_ in PR.SETTINGS for x in (st_.label, st_.hint, st_.group, st_.unit)]
+    texts += [x for q in PR.QUESTIONS for x in (q.text, q.hint, q.unit)]          # the form's questions
     with tempfile.TemporaryDirectory() as tmp:                     # Prepare plans + weekly brief for both demos
         import components as K
         for key in demo.DEMOS:

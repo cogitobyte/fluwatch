@@ -96,6 +96,18 @@ button[kind="secondary"]:hover {{ border-color: {INK} !important; }}
   {{ background: #FFFFFF !important; font-size: 15px; }}
 div[data-baseweb="input"]:focus-within, [data-testid="stNumberInputContainer"]:focus-within {{ border-color: {PURPLE} !important; box-shadow: 0 0 0 3px {LILAC} !important; }}
 [data-testid="stNumberInput"] button {{ display: none !important; }}   /* no +/- steppers: type the number */
+/* ...except in the Prepare question form: round +/- steppers inside the pill-shaped box */
+.st-key-wcard_settings [data-testid="stNumberInput"] button, [data-testid="stDialog"] [data-testid="stNumberInput"] button {{
+  display: flex !important; align-items: center; justify-content: center; width: 38px; height: 38px;
+  margin: auto 3px; border-radius: 999px !important; border: none !important; background: {LILAC_SOFT} !important;
+  color: {INK} !important; }}
+.st-key-wcard_settings [data-testid="stNumberInput"] button:hover,
+[data-testid="stDialog"] [data-testid="stNumberInput"] button:hover {{ background: {LILAC} !important; }}
+.st-key-wcard_settings [data-testid="stNumberInputContainer"],
+[data-testid="stDialog"] [data-testid="stNumberInputContainer"] {{ padding-right: 4px; }}
+.fw-hint {{ margin-top: -10px; margin-bottom: 4px; }}
+.fw-preview {{ background: {LILAC_SOFT}; border-radius: 16px; padding: 12px 16px; font-size: 15px; font-weight: 600;
+  color: {INK}; margin: 6px 0 4px; }}
 [data-testid="stNumberInputContainer"] div[data-baseweb="input"] {{ border: none !important; background: transparent !important; }}
 
 /* ---- checkboxes as lilac rows (prep list) ---- */
@@ -154,6 +166,14 @@ div[class*="st-key-phero"] [data-testid="stButtonGroup"] button[aria-checked="tr
 div[class*="st-key-phero"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] {{
   background: {INK} !important; color: #FFFFFF !important; }}
 div[class*="st-key-phero"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] p {{ color: #FFFFFF !important; }}
+/* the Prepare question form's step pills: same look on the white card / in the dialog */
+.st-key-wcard_settings [data-testid="stButtonGroup"] button, [data-testid="stDialog"] [data-testid="stButtonGroup"] button {{
+  border-radius: 999px !important; background: {LILAC_SOFT}; border: none; margin-right: 6px; }}
+.st-key-wcard_settings [data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
+[data-testid="stDialog"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] {{
+  background: {INK} !important; color: #FFFFFF !important; }}
+.st-key-wcard_settings [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] p,
+[data-testid="stDialog"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] p {{ color: #FFFFFF !important; }}
 .st-key-prepare_link [data-testid="stPageLink"] a {{ background: transparent; border: none; min-height: 32px; }}
 .st-key-prepare_link [data-testid="stPageLink"] a p {{ color: {PURPLE}; font-weight: 600; text-decoration: underline; }}
 

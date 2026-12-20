@@ -71,3 +71,15 @@ applies: V₀ = **13.5**, the median of all 42 of its weeks below its current no
   hiding it.
 - **Planning support, not orders.** Nothing here is a purchase order or a staffing decision, and it is not a
   diagnosis.
+
+## Update: an easier settings form (demo day)
+
+- The settings are now asked as plain questions in **counts** ("Out of 100 flu-like patients, how many do you
+  admit?", "How many staff are already vaccinated?"), in four steps with a live preview under each step.
+- They are stored as **the same rates** as before, so none of the numbers above changed. Tests P12 and P13
+  check the conversion (8 of 100 → 8%; 220 of 400 staff → 55%; both demos round-trip exactly) and the
+  "Example values" marker.
+- **Fill with demo values** puts Demo General's example numbers into a real hospital's form. If they're
+  saved unedited, they stay labelled "Example values: replace with yours", so example numbers are never
+  passed off as the hospital's own. Any edit removes the label.
+- A staff-vaccinated count above total staff is rejected, and nothing is saved.

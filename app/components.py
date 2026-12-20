@@ -603,6 +603,38 @@ def checklist_number(resource_key, plan):
     return f"{num(v['staff_doses'])} staff doses to go"
 
 
+def settings_note(x):
+    """Pill text when the numbers are not the hospital's own: demo settings, or example values (unedited)."""
+    if getattr(x, "demo", False) or getattr(x, "demo_settings", False):
+        return "Demo settings: replace with yours"
+    if getattr(x, "example", False) or getattr(x, "example_settings", False):
+        return "Example values: replace with yours"
+    return ""
+
+
+def preview_line(res):
+    """One line under a form step: that card's result for next week with the numbers as typed."""
+    if not res.ready:
+        return "Answer the questions above to see this card."
+    q = res.quantities
+    if res.key == "beds":
+        b = q[0]
+        vs = "same as a normal week" if b.about_normal() else f"+{num(b.extra())} vs a normal week"
+        return f"About {num(b.total())} flu bed{'s' if b.total() != 1 else ''} in use, {vs} · {res.status}"
+    if res.key == "staff":
+        n, c = q
+        shifts = f" (≈ +{res.extra_info['shifts']:g} shifts)" if not n.about_normal() else ""
+        return f"{extra_text(n, 'nurse hours a day')}{shifts}, {extra_text(c, 'clinician hours a week').lower()}"
+    if res.key == "medicines":
+        k, a = q
+        return f"{extra_text(k, 'test kits')}, {extra_text(a, 'antiviral courses').lower()}"
+    v = res.extra_info
+    wk = v.get("weeks_of_stock")
+    stock = ("" if wk is None else ", plenty of stock" if wk == float("inf")
+             else f", stock for about {num(round(wk))} week{'s' if round(wk) != 1 else ''}")
+    return f"{num(v['staff_doses'])} staff doses to go, {num(v['patient_doses_week'])} patient doses a week{stock}"
+
+
 def prepare_hero_text(plan):
     """(headline, multiple line or '', line, small) for the Prepare hero."""
     extra = plan.extra_visits
@@ -662,7 +694,8 @@ def weekly_brief(ws, f, plans, tier_title, items, data_to):
         return (f"<td><div class='band' style='background:{T.BANDS[p.band]['fill']};color:{T.BANDS[p.band]['text']}'>"
                 f"{p.band}</div><b>{head}</b>{' · ' + mult if mult else ''}<br><span class='muted'>{small}</span></td>")
 
-    demo_note = "<p class='pill'>Demo settings: replace with yours</p>" if p1.demo_settings else ""
+    note = settings_note(p1)
+    demo_note = f"<p class='pill'>{note}</p>" if note else ""
     check = "".join(f"<li>☐ {esc(t)}{' — ' + esc(n) if n else ''}</li>" for t, n in items)
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <title>FluWatch weekly brief: {esc(ws.name)}</title>
