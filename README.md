@@ -441,7 +441,7 @@ serving weeks after 22 Sept 2026 (see `reports/phase2_notes.md`). To refresh:
 here are kept as **legacy views**, reachable only from the small "Legacy views" link at the bottom of
 *How it works*.
 
-### UI v4: the hospital app ("pastel bento", `UI_SPEC_V4.md`)
+### UI v4: the hospital app ("pastel bento", `docs/specs/UI_SPEC_V4.md`)
 
 Four pages with a pill navigation and no sidebar (Prepare added in Phase 3, see below):
 - **Forecast** (home): a bento screen. The hero shows next week's band in its colour, and the other cards show
