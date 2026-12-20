@@ -459,6 +459,40 @@ def test_add_one_week_tab():
         assert at.session_state["din_step"] == 2
 
 
+def test_reload_guard():
+    """After a redeploy without a restart, a changed src/ module is dropped (with the app/ modules) so the next
+    run imports it fresh; unchanged files drop nothing. (21 Dec: ImportError 'PRESET_SHORT' on Prepare.)"""
+    import importlib
+    import os
+    import sys
+    import tempfile
+    import reload_guard
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "src").mkdir()
+        (Path(tmp) / "app").mkdir()
+        mod_file = Path(tmp) / "src" / "fw_guard_probe.py"
+        mod_file.write_text("NAME = 'old'\n")
+        app_file = Path(tmp) / "app" / "fw_guard_page.py"
+        app_file.write_text("import fw_guard_probe\n")
+        sys.path.insert(0, str(Path(tmp) / "src"))
+        sys.path.insert(0, str(Path(tmp) / "app"))
+        try:
+            importlib.import_module("fw_guard_page")
+            assert reload_guard.drop_stale_modules(tmp) == []                 # first look: only notes the times
+            assert reload_guard.drop_stale_modules(tmp) == []                 # nothing changed: nothing dropped
+            mod_file.write_text("NAME = 'old'\nNEW_NAME = 'new'\n")          # the redeploy
+            t = os.stat(mod_file).st_mtime + 5
+            os.utime(mod_file, (t, t))
+            dropped = reload_guard.drop_stale_modules(tmp)
+            assert set(dropped) == {"fw_guard_probe", "fw_guard_page"}, dropped
+            assert importlib.import_module("fw_guard_probe").NEW_NAME == "new"     # imported fresh
+        finally:
+            sys.path.remove(str(Path(tmp) / "src"))
+            sys.path.remove(str(Path(tmp) / "app"))
+            for name in ("fw_guard_probe", "fw_guard_page"):
+                sys.modules.pop(name, None)
+
+
 ALL_TESTS = [
     ("D1 sample chip = old demo loading; no hospital -> Step 1", test_sample_chip_same_as_demo_loading),
     ("D2 preview shows the last 5 rows", test_preview_shows_last_five_rows),
@@ -470,6 +504,7 @@ ALL_TESTS = [
     ("D8 home placeholder: Get started, Continue with <hospital>", test_home_placeholder),
     ("D9 step bar: unlocks, navigates, locks without a forecast; no Your data / legacy", test_step_bar_navigation),
     ("D10 Add one week tab: saves, blocks safely, demos read-only", test_add_one_week_tab),
+    ("D11 a changed src/ module is reloaded after a redeploy", test_reload_guard),
 ]
 
 

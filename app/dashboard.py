@@ -19,6 +19,8 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # so pages can "import style, data, ..."
 if str(Path(__file__).resolve().parents[1]) not in sys.path:   # the repo root, for "from src import ..."
     sys.path.append(str(Path(__file__).resolve().parents[1]))   # (after app/, so "import data" is app/data.py)
+import reload_guard   # noqa: E402
+reload_guard.drop_stale_modules(Path(__file__).resolve().parents[1])   # src/ changed since loaded -> import fresh
 import data as D      # noqa: E402
 import state as S     # noqa: E402
 import style as UI    # noqa: E402
@@ -115,6 +117,8 @@ except Exception as exc:  # noqa: BLE001
                 "Try loading the hospital again, or check the uploaded file."))
     traceback.print_exc()                  # full details go to the terminal for the developer
     print(f"[FluWatch] page error on {page.title}: {exc!r}", file=sys.stderr)
+finally:                                   # also after st.stop() / a page switch
+    reload_guard.drop_stale_modules(Path(__file__).resolve().parents[1])   # note the times of src/ modules just loaded
 
 if is_legacy:
     st.html(f"<div class='fw-footer'>{FOOTER}</div>")
