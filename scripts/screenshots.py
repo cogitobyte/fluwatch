@@ -1,6 +1,5 @@
-"""Screenshots of the hospital app at 1440px and 390px -> docs/screens/:
-the placeholder Home, the 4 Forecast cases (UI v4), the 4 Prepare cases (Phase 3) and the data-in flow
-(Step 1 with a sample file selected, Step 2 with every step ticked).
+"""Screenshots of the hospital app at 1440px and 390px -> docs/screens/, driving the real app like a user:
+Home -> 1 Upload -> 2 Check & learn -> 3 Forecast -> 4 Prepare.
 
     python run.py screenshots            (same as: python scripts/screenshots.py)
 
@@ -8,17 +7,19 @@ Needs Playwright with Chromium (a development tool, not needed to run the app):
     pip install playwright
     python -m playwright install chromium
 
-What it does:
-  1. builds three uploads from the committed demo data and saves them in sample workspaces:
-       - "Sample Community Clinic": 20 weeks inside one season          -> "Not enough history yet" hero
-       - "Sample Test Hospital": a duplicated week, flu-like > total and a negative count
-                                                                        -> "Your data needs a fix" hero (3 problems)
-       - "Sample City Hospital": a real (non-demo) workspace with the Demo General weeks and NO settings
-                                                                        -> Prepare's "Add your numbers" cards
-  2. starts the app on a free local port (its own server, stopped at the end)
-  3. drives the real app in Chromium like a user (demo buttons, typing the hospital name, the pill nav)
-  4. saves a full-content screenshot per case and width, and reports anything wider than the page
-  5. removes the two sample workspaces again (demo workspaces are rebuilt on every load anyway)
+Cases (each at both widths):
+  home                          the placeholder Home
+  data_in_step1_sample          Step 1 with the Demo General sample selected (preview)
+  data_in_step2                 Step 2 with every step ticked
+  demo_general, demo_urgent_care            the Forecast page for each sample file
+  data_in_blocked               a file with a duplicated week, flu-like > total and a negative count:
+                                stopped at Step 1, all 3 problems listed, nothing saved
+  data_in_step2_short           20 weeks inside one season: Step 2 says "not yet", Forecast/Prepare locked
+  prepare_demo_general, prepare_demo_urgent_care, weekly_brief      Prepare (and its downloaded brief)
+  prepare_no_settings           a real (non-demo) hospital with the Demo General weeks and NO settings
+                                -> Prepare's "Add your numbers" cards
+The crafted files are written to a temporary folder and uploaded through the real drop box. The app runs in
+local mode on a free port (its own server, stopped at the end); the hospitals it saves are removed again.
 """
 import shutil
 import socket
@@ -37,35 +38,40 @@ from src import hospital as H        # noqa: E402
 
 OUT = ROOT / "docs" / "screens"
 WIDTHS = (1440, 390)
-SAMPLES = {"not_enough_history": "Sample Community Clinic", "needs_a_fix": "Sample Test Hospital",
-           "prepare_no_settings": "Sample City Hospital"}
+UPLOADS = {"data_in_blocked": ("sample_bad.csv", None),                       # (file name, hospital name)
+           "data_in_step2_short": ("sample_short.csv", "Sample Community Clinic"),
+           "prepare_no_settings": ("sample_city.csv", "Sample City Hospital")}
 
 
-# ---------------------------------------------------------------- 1. sample workspaces
+# ---------------------------------------------------------------- 1. crafted upload files
 
 def sample_uploads():
-    """(name -> CSV bytes) for the two crafted cases, built from the committed demo data."""
+    """(case -> CSV bytes) for the crafted cases, built from the committed demo data."""
     d = pd.read_csv(C.DEMO_DIR / "demo_urgent_care.csv")
     short = d[(d.week_start >= "2025-10-05") & (d.week_start <= "2026-02-15")]      # one season, no earlier one
     bad = d.tail(12).reset_index(drop=True)
     bad.loc[3, "flu_like_visits"] = bad.loc[3, "total_visits"] + 50                 # flu-like > total
     bad.loc[9, "flu_like_visits"] = -4                                              # a negative count
     bad = pd.concat([bad, bad.iloc[[7]]], ignore_index=True)                        # a duplicated week
-    return {SAMPLES["not_enough_history"]: short.to_csv(index=False).encode(),
-            SAMPLES["needs_a_fix"]: bad.to_csv(index=False).encode(),
-            SAMPLES["prepare_no_settings"]: (C.DEMO_DIR / "demo_general_hospital.csv").read_bytes()}
+    return {"data_in_blocked": bad.to_csv(index=False).encode(),
+            "data_in_step2_short": short.to_csv(index=False).encode(),
+            "prepare_no_settings": (C.DEMO_DIR / "demo_general_hospital.csv").read_bytes()}
 
 
-def make_samples():
-    for name, data in sample_uploads().items():
-        shutil.rmtree(C.HOSPITALS_DIR / H.slugify(name), ignore_errors=True)       # start clean
-        rep = H.Workspace.create(name).upload(data, "sample.csv")
-        print(f"  {name}: {'blocked by ' + ', '.join(rep.codes()) if not rep.ok else 'checks passed'}")
+def write_uploads(folder):
+    """The crafted files on disk, ready for the drop box. Returns {case: path}."""
+    out = {}
+    for case, data in sample_uploads().items():
+        out[case] = Path(folder) / UPLOADS[case][0]
+        out[case].write_bytes(data)
+    return out
 
 
 def remove_samples():
-    for name in SAMPLES.values():
-        shutil.rmtree(C.HOSPITALS_DIR / H.slugify(name), ignore_errors=True)
+    """The hospitals the app saved for the crafted uploads (local mode -> data/hospitals/)."""
+    for _, name in UPLOADS.values():
+        if name:
+            shutil.rmtree(C.HOSPITALS_DIR / H.slugify(name), ignore_errors=True)
 
 
 # ---------------------------------------------------------------- 2. the app server
@@ -122,17 +128,18 @@ def shoot(page, path):
     return not over
 
 
-def open_hospital(page, url, name):
-    """As a user would: Your data -> type the hospital name -> Open or create -> Forecast."""
-    page.goto(url + "your_data")
-    settle(page, "Your hospital")
-    page.get_by_placeholder("e.g. City General Hospital").fill(name)
-    page.get_by_role("button", name="Open or create").click()
-    settle(page, name)
-    page.get_by_role("link", name="FluWatch home").click()          # the logo -> Home -> Continue with <name>
-    settle(page, "Get started")
-    page.get_by_role("button", name=f"Continue with {name}").click()
-    settle(page)
+def upload_file(page, path, name=None):
+    """Home -> Get started -> Step 1: drop a file, type the hospital name, Upload this file."""
+    page.get_by_role("button", name="Get started").click()
+    settle(page, "Drop your CSV or Excel file here")
+    page.locator("input[type=file]").first.set_input_files(str(path))
+    settle(page, "Last 5 rows")
+    if name:
+        page.get_by_placeholder("e.g. City General Hospital").fill(name)
+        page.keyboard.press("Enter")
+        settle(page)
+        page.get_by_role("button", name="Upload this file").click()
+        settle(page, "Reading your data")
 
 
 SAMPLE_CHIP = {"general": "demo_general_hospital.csv", "urgent": "demo_urgent_care.csv"}
@@ -159,7 +166,7 @@ def load_sample(page, key, then_forecast=True):
 
 
 def go_prepare(page):
-    page.get_by_role("link", name="See what to prepare").click()
+    page.get_by_role("button", name="4 Prepare").click()          # the step bar
     settle(page, "Your prep checklist")
 
 
@@ -179,15 +186,15 @@ def shoot_brief(page, browser, width, path):
     file.unlink()
 
 
-def take_all(url):
+def take_all(url, files):
     from playwright.sync_api import sync_playwright
     ok = True
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for width in WIDTHS:
             for case in ("home", "data_in_step1_sample", "data_in_step2", "demo_general", "demo_urgent_care",
-                         "not_enough_history", "needs_a_fix", "prepare_demo_general", "prepare_demo_urgent_care",
-                         "prepare_no_settings", "weekly_brief"):
+                         "data_in_blocked", "data_in_step2_short", "prepare_demo_general",
+                         "prepare_demo_urgent_care", "prepare_no_settings", "weekly_brief"):
                 ctx = browser.new_context(viewport={"width": width, "height": 900})
                 page = ctx.new_page()
                 page.goto(url)
@@ -203,10 +210,17 @@ def take_all(url):
                     load_sample(page, "general")
                 elif case in ("demo_urgent_care", "prepare_demo_urgent_care"):
                     load_sample(page, "urgent")
-                else:
-                    open_hospital(page, url, SAMPLES[case])
-                    settle(page, {"not_enough_history": "Not enough history yet", "needs_a_fix": "Your data needs a fix",
-                                  "prepare_no_settings": "Why we think so"}[case])
+                elif case == "data_in_blocked":
+                    upload_file(page, files[case])
+                    settle(page, "Nothing was saved")
+                elif case == "data_in_step2_short":
+                    upload_file(page, files[case], UPLOADS[case][1])
+                    page.wait_for_timeout(4500)                 # every step revealed and ticked
+                else:                                           # prepare_no_settings
+                    upload_file(page, files[case], UPLOADS[case][1])
+                    page.wait_for_timeout(4500)
+                    page.get_by_role("button", name="See your forecast").click()
+                    settle(page, "Why we think so")
                 if case.startswith("prepare") or case == "weekly_brief":
                     go_prepare(page)
                 if case == "weekly_brief":
@@ -225,13 +239,14 @@ def main():
         print("Playwright is not installed. Run:\n  pip install playwright\n  python -m playwright install chromium")
         return 1
     OUT.mkdir(parents=True, exist_ok=True)
-    print("Sample workspaces:")
-    make_samples()
+    import tempfile
+    remove_samples()                                            # start clean
     port = free_port()
     proc = start_app(port)
     print(f"App running on port {port}. Screenshots:")
     try:
-        ok = take_all(f"http://localhost:{port}/")
+        with tempfile.TemporaryDirectory() as tmp:
+            ok = take_all(f"http://localhost:{port}/", write_uploads(tmp))
     finally:
         proc.terminate()
         proc.wait(timeout=30)

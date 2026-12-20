@@ -3,10 +3,11 @@
 Launch:  python run.py app      (same as: streamlit run app/dashboard.py)
 
 This file only picks the page and its frame:
-  hospital flow (Forecast, Your data, How it works) = UI v4 "pastel bento" (theme.py, components.py):
-      Streamlit's own navigation is hidden; each page draws the top bar with the pill navigation and its footer.
-  legacy US-state pages = the old frame (sidebar, state selector, status pills, footer), reachable only from
-      the small "Legacy views" link at the bottom of How it works, with a link back.
+  hospital flow = Home -> 1 Upload -> 2 Check & learn -> 3 Forecast -> 4 Prepare, plus How it works
+      (UI v4 "pastel bento", theme.py, components.py). Streamlit's own navigation is hidden; each page draws
+      the top bar (logo -> Home, How it works) and, on the four steps, the step bar.
+  legacy US-state pages = the old frame (sidebar, state selector, status pills, footer). NOT registered any
+      more, so unreachable in the app; the files and the frame code below are kept in the repo.
 All data is READ from data/processed/ (see data.py); nothing is trained here.
 """
 import sys
@@ -28,14 +29,12 @@ st.set_page_config(page_title="FluWatch", page_icon=str(UI.MARK_PNG), layout="wi
 FOOTER = ("FluWatch demo · built on CDC ILINet aggregate data · population-level planning support only · "
           "not a diagnostic tool and not a pandemic prediction")
 # ---------------------------------------------------------------------------
-# Navigation: hidden (position="hidden"). The hospital flow has its own pill navigation (components.header);
-# the old state-based pages are only reachable from "Legacy views" on How it works.
+# Navigation: hidden (position="hidden"). The hospital flow has its own step bar (components.step_bar).
 # ---------------------------------------------------------------------------
 MAIN = [
     st.Page("pages/home.py", title="Home", icon=":material/home:", default=True),     # placeholder home
     st.Page("pages/forecast.py", title="Forecast", icon=":material/partly_cloudy_day:"),
     st.Page("pages/prepare.py", title="Prepare", icon=":material/inventory_2:"),
-    st.Page("pages/your_data.py", title="Your data", icon=":material/upload_file:"),
     st.Page("pages/how_it_works.py", title="How it works", icon=":material/help:"),
     st.Page("pages/data_in.py", title="Upload", icon=":material/upload:"),     # Step 1-2 of the data-in flow
 ]
@@ -48,7 +47,8 @@ LEGACY = [
     st.Page("pages/settings.py", title="Settings", icon=":material/tune:"),
     st.Page("pages/about.py", title="About", icon=":material/info:"),
 ]
-page = st.navigation(MAIN + LEGACY, position="hidden")
+# The legacy US-state pages are NOT registered: unreachable in the app (their files stay in the repo).
+page = st.navigation(MAIN, position="hidden")
 is_legacy = page.title in {p.title for p in LEGACY}
 
 # Session defaults for the legacy pages are always set up (this draws nothing on screen), so a legacy page

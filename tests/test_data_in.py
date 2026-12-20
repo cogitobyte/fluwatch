@@ -1,8 +1,8 @@
 """Tests for the data-in flow (app/pages/data_in.py, app/data_in.py): 1 Upload -> 2 Check & learn -> 3 Forecast.
 
 D1  a sample chip gives exactly what the old demo loading gave (files, forecast, backtest, Prepare plans);
-    the start-screen buttons open Step 1 with the matching sample pre-selected; a downloaded sample
-    re-uploaded through the drop box is a normal (non-demo) hospital
+    Forecast / Prepare with no hospital open send you to Step 1; a downloaded sample re-uploaded through
+    the drop box is a normal (non-demo) hospital
 D2  the preview shows the file's last 5 rows, the latest highlighted, plus weeks and date range
 D3  a file with blocking problems stops at Step 1: the problems are listed and nothing is saved
 D4  every revealed step shows the engine's own numbers; the animation plays once per upload and has a
@@ -12,6 +12,9 @@ D6  cloud mode: the whole flow writes nothing to disk
 D7  a dropped file never merges into a demo workspace (name box starts empty, demo names refused),
     and still merges into an open non-demo hospital
 D8  the placeholder Home: Get started -> Step 1; Continue with <hospital> -> Forecast when one is open
+D9  the step bar is the only navigation: steps unlock as they are reached and are clickable; too little
+    history keeps Forecast/Prepare locked and Step 2 offers "Add more weeks"; no Your data page, no legacy link
+D10 "Add one week" (Step 1 tab): adds a week to your own hospital; a blocked week saves nothing; demos read-only
 
 All app runs use cloud mode (each run gets its own in-memory store), so nothing here touches data/hospitals/.
 Note: Streamlit's AppTest doesn't follow st.switch_page between runs, so the tests pin the page they act on.
@@ -124,19 +127,17 @@ def test_sample_chip_same_as_demo_loading():
             assert PR.load_settings(ws).demo
             _same_results(ws, ref)
 
-        # Forecast's start screen: demo buttons open Step 1 with their sample selected; "Use my own data" with none
-        for label, key in (("Load Demo General Hospital", "general"), ("Demo Urgent Care", "urgent"),
-                           ("Use my own data →", None)):
-            at = _app(page="pages/forecast.py")
-            [b for b in at.button if b.label == label][0].click().run()
+        # Forecast / Prepare with no hospital open (a link, a bookmark, a refresh): one card -> Step 1
+        for page, key in (("pages/forecast.py", "start_to_step1"), ("pages/prepare.py", "p_start_to_step1")):
+            at = _app(page=page)
             _ok(at)
-            assert at.session_state["din_step"] == 1
-            pending = at.session_state["din_pending"]
-            assert (pending["key"] if pending else None) == key, (label, pending)
-            if key:
-                assert DM.DEMOS[key]["file"] in _html(at)                   # preview of that sample
-                assert _button(at, f"din_chip_{key}").proto.type == "primary"
-            assert "hospital_slug" not in at.session_state                   # nothing loaded yet
+            assert "No hospital open" in _html(at)
+            assert not [b for b in at.button if "Demo" in b.label]          # no demo shortcuts any more
+            _button(at, key).click().run()
+            _ok(at)
+            assert at.session_state["din_step"] == 1 and at.session_state["din_pending"] is None
+            assert "Drop your CSV or Excel file here" in _html(at)
+            assert "hospital_slug" not in at.session_state                   # nothing loaded
 
         # a downloaded sample, dropped back in, is a normal user file (no demo snapshot, settings or model)
         at = _app()
@@ -191,6 +192,7 @@ def test_blocking_file_stops_at_step_one():
         for item in rep.blocking:                                  # the engine's own messages, all of them
             assert item.message.replace("'", "&#x27;") in html or item.message in html, item.message
         assert "Nothing was saved" in html
+        assert "din-latest" not in html and "as written" in html      # unsorted rows: no "latest" claim
         assert _button(at, "din_go_upload") is None                # no way forward
         assert len(at.text_input) == 0                             # not even a name to fill in
         assert at.session_state["din_step"] == 1
@@ -244,6 +246,9 @@ def test_reveal_shows_engine_numbers():
     steps = DI.reveal_steps(f, None, ws.series(), ws.checks())
     n = H.weeks_until_next_season(int(ws.series()["yw"].iloc[-1]))
     assert steps[2].detail == "Not enough history yet to set your lines"
+    feat, _ = H.prepare(ws.series(), ws.national(int(ws.series()["yw"].iloc[-1]), allow_fetch=False))
+    svg = DI.history_svg(feat)                                      # no lines yet: none named
+    assert "normal" not in svg and "High line" not in svg
     assert steps[4].detail == f"Not yet: add {n} more weeks to unlock forecasts"
 
 
@@ -366,8 +371,96 @@ def test_home_placeholder():
         assert "Why we think so" in _html(at)                         # the Forecast page
 
 
+# ---------------------------------------------------------------- D9
+
+def _short_file():
+    d = pd.read_csv(C.DEMO_DIR / "demo_urgent_care.csv")
+    return d[(d.week_start >= "2025-10-05") & (d.week_start <= "2026-02-15")].to_csv(index=False).encode()
+
+
+def _steps(at):
+    """{step number: (type, disabled)} of the step bar."""
+    return {i: (_button(at, f"stepbar_{i}").proto.type, _button(at, f"stepbar_{i}").disabled) for i in range(1, 5)}
+
+
+def test_step_bar_navigation():
+    with cloud():
+        at = _app()                                                 # nothing open: only Step 1
+        assert _steps(at) == {1: ("primary", False), 2: ("secondary", True), 3: ("secondary", True),
+                              4: ("secondary", True)}
+        _upload_sample(at, "general")                               # forecast: every step reachable
+        assert _steps(at) == {1: ("secondary", False), 2: ("primary", False), 3: ("secondary", False),
+                              4: ("secondary", False)}
+        _button(at, "stepbar_4").click().run()                      # -> Prepare
+        _ok(at)
+        assert "Your prep checklist" in _html(at) and _steps(at)[4] == ("primary", False)
+        at.switch_page("pages/prepare.py")
+        _button(at, "stepbar_3").click().run()                      # -> Forecast
+        assert "Why we think so" in _html(at) and _steps(at)[3] == ("primary", False)
+        at.switch_page("pages/forecast.py")
+        _button(at, "stepbar_2").click().run()                      # -> Step 2, all ticked (no replay)
+        assert at.session_state["din_step"] == 2 and "din-static" in _html(at)
+        at.switch_page(PAGE)
+        _button(at, "stepbar_1").click().run()                      # -> Step 1
+        assert at.session_state["din_step"] == 1 and "Drop your CSV or Excel file here" in _html(at)
+
+        # too little history: Step 2 says "not yet" and offers more weeks; Forecast and Prepare stay locked
+        at = _app()
+        _drop(at, _short_file(), "short.csv", "Small Clinic")
+        _button(at, "din_go_upload").click().run()
+        _ok(at)
+        html = _html(at)
+        assert "Not yet: add" in html and _button(at, "din_see_forecast") is None
+        assert _steps(at)[3][1] and _steps(at)[4][1]                # locked
+        _button(at, "din_add_more").click().run()
+        assert at.session_state["din_step"] == 1
+        at.switch_page("pages/home.py").run()                       # Continue -> Step 2 (no forecast yet)
+        _button(at, "home_continue").click().run()
+        assert at.session_state["din_step"] == 2 and "Not yet: add" in _html(at)
+
+    # the Your data page and the legacy views are gone from the app (legacy files stay in the repo)
+    assert not (ROOT / "app" / "pages" / "your_data.py").exists()
+    assert (ROOT / "app" / "pages" / "overview.py").exists()
+    dash = (ROOT / "app" / "dashboard.py").read_text(encoding="utf-8")
+    assert 'st.navigation(MAIN, position="hidden")' in dash and "your_data" not in dash
+    assert "overview.py" not in (ROOT / "app" / "pages" / "how_it_works.py").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- D10
+
+def test_add_one_week_tab():
+    with cloud():
+        at = _app()
+        _upload_sample(at, "general")                               # a demo is open: read-only
+        at.session_state["din_step"] = 1
+        at.run()
+        assert "Demo hospitals can't be changed" in _html(at) and len(at.date_input) == 0
+
+        at = _app()
+        _drop(at, _short_file(), "short.csv", "Small Clinic")
+        _button(at, "din_go_upload").click().run()
+        ws = H.Workspace.open("small-clinic", store=at.session_state["_fluwatch_store"])
+        n, checks = len(ws.series()), ws.read_bytes("checks.json")
+
+        at.session_state["din_step"] = 1                            # a week far after the last: blocked
+        at.run()
+        at.date_input[0].set_value(pd.Timestamp("2026-06-07").date())
+        at.number_input[0].set_value(5)
+        at.number_input[1].set_value(500)
+        [b for b in at.button if b.label == "Add this week"][0].click().run()
+        _ok(at)
+        assert "Nothing was saved" in _html(at) and at.session_state["din_step"] == 1
+        assert len(ws.series()) == n and ws.read_bytes("checks.json") == checks
+
+        at.date_input[0].set_value(pd.Timestamp("2026-02-22").date())   # the next week: saved -> Step 2
+        [b for b in at.button if b.label == "Add this week"][0].click().run()
+        _ok(at)
+        assert len(ws.series()) == n + 1 and ws.series()["week_start_date"].iloc[-1] == "2026-02-22"
+        assert at.session_state["din_step"] == 2
+
+
 ALL_TESTS = [
-    ("D1 sample chip = old demo loading; start buttons open Step 1", test_sample_chip_same_as_demo_loading),
+    ("D1 sample chip = old demo loading; no hospital -> Step 1", test_sample_chip_same_as_demo_loading),
     ("D2 preview shows the last 5 rows", test_preview_shows_last_five_rows),
     ("D3 blocking file stops at Step 1, nothing saved", test_blocking_file_stops_at_step_one),
     ("D4 reveal shows the engine's numbers", test_reveal_shows_engine_numbers),
@@ -375,6 +468,8 @@ ALL_TESTS = [
     ("D6 cloud mode: the flow writes nothing to disk", test_cloud_flow_writes_nothing),
     ("D7 a dropped file never merges into a demo", test_dropped_file_never_merges_into_a_demo),
     ("D8 home placeholder: Get started, Continue with <hospital>", test_home_placeholder),
+    ("D9 step bar: unlocks, navigates, locks without a forecast; no Your data / legacy", test_step_bar_navigation),
+    ("D10 Add one week tab: saves, blocks safely, demos read-only", test_add_one_week_tab),
 ]
 
 

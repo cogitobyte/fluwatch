@@ -1,7 +1,6 @@
 """How it works: short cards, each with a title, 2-3 lines and one small visual (UI_SPEC_V4.md section 6).
 
 The test numbers are read from models/flu/model_card.json (written by `python run.py phase1`), not typed in.
-The legacy US-state pages are reachable only from the small "Legacy views" link at the bottom.
 """
 import json
 
@@ -93,6 +92,4 @@ with st.expander("The test numbers in detail"):
             f"<th>False High alarms</th></tr>{rows}</table>"
             "<div class='fw-small' style='margin-top:8px'>Full tables: reports/phase1_results.md in the project.</div>")
 
-with st.container(key="legacylink", horizontal=True, horizontal_alignment="right"):
-    st.page_link("pages/overview.py", label="Legacy views")
 K.footer(ws)

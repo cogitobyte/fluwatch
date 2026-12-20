@@ -29,8 +29,11 @@ ws = W.current()
 series = ws.series() if ws is not None else None
 if st.session_state.din_step == 2 and series is None:
     st.session_state.din_step = 1
-K.header("Your data", ws, series["week_start_date"].iloc[-1] if series is not None else None)
-st.html(DI.step_pills(st.session_state.din_step))
+t0 = time.time()
+f, bt, feat = W.results(ws) if series is not None else (None, None, None)   # the real engine (cached)
+slow = time.time() - t0 > DI.SLOW_SECONDS
+K.header("Upload", ws, series["week_start_date"].iloc[-1] if series is not None else None)
+K.step_bar(st.session_state.din_step, ws, f)
 
 st.html(f"""<style>
 .st-key-wcard_din_drop [data-testid="stFileUploaderDropzone"] {{ min-height: 150px; }}
@@ -39,8 +42,6 @@ st.html(f"""<style>
 div[class*="st-key-din_dl_"] button {{ background: transparent !important; border: none !important; min-height: 28px;
   padding: 0 4px !important; text-decoration: underline; color: {T.PURPLE} !important; font-size: 13px; }}
 @media (max-width: 640px) {{
-  .din-steps {{ gap: 4px !important; }}
-  .din-steps .fw-pill {{ font-size: 13px !important; padding: 6px 10px !important; }}
   .din-fname {{ font-size: 15px; }}
 }}
 </style>""")
@@ -82,26 +83,44 @@ def upload(pending):
 if st.session_state.din_step == 1:
     left, right = st.columns(2)
     with left, st.container(key="wcard_din_drop"):
-        st.html("<div class='fw-display' style='font-weight:800;font-size:clamp(26px,3vw,34px);line-height:1.05;"
-                "letter-spacing:-0.03em'>Drop your CSV or Excel file here</div>"
-                "<div class='fw-small' style='font-size:14px'>One row per week: <b>week_start</b>, "
-                "<b>flu_like_visits</b>, <b>total_visits</b>. Weekly totals only, no patient data.</div>")
-        up = st.file_uploader("Drop your CSV or Excel file here", type=["csv", "xlsx"], key="din_upload",
-                              label_visibility="collapsed")
-        if up is not None and up.file_id != st.session_state.get("din_seen_upload"):
-            st.session_state.din_seen_upload = up.file_id
-            st.session_state.din_pending = {"kind": "file", "name": up.name, "data": up.getvalue()}
-            st.session_state.din_name = DI.default_name(ws)
-            st.session_state.pop("din_blocked", None)
-        st.html("<div class='fw-label' style='margin-top:6px'>No data yet? Try a sample file:</div>")
-        pending = st.session_state.din_pending
-        with st.container(key="din_chips"):
-            for key, s in DI.SAMPLES.items():
-                chosen = pending is not None and pending["kind"] == "sample" and pending["key"] == key
-                with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-                    st.button(f"{s['file']} · {s['label']}", key=f"din_chip_{key}", on_click=pick_sample,
-                              args=(key,), type="primary" if chosen else "secondary")
-                    st.download_button("Download", DI.sample_bytes(key), s["file"], "text/csv", key=f"din_dl_{key}")
+        tabs = ["Upload a file", "Add one week"]
+        t_file, t_week = st.tabs(tabs, default=st.session_state.pop("din_tab", None) or tabs[0])
+        with t_file:
+            st.html("<div class='fw-display' style='font-weight:800;font-size:clamp(26px,3vw,34px);line-height:1.05;"
+                    "letter-spacing:-0.03em'>Drop your CSV or Excel file here</div>"
+                    "<div class='fw-small' style='font-size:14px'>One row per week: <b>week_start</b>, "
+                    "<b>flu_like_visits</b>, <b>total_visits</b>. Weekly totals only, no patient data.</div>")
+            up = st.file_uploader("Drop your CSV or Excel file here", type=["csv", "xlsx"], key="din_upload",
+                                  label_visibility="collapsed")
+            if up is not None and up.file_id != st.session_state.get("din_seen_upload"):
+                st.session_state.din_seen_upload = up.file_id
+                st.session_state.din_pending = {"kind": "file", "name": up.name, "data": up.getvalue()}
+                st.session_state.din_name = DI.default_name(ws)
+                st.session_state.pop("din_blocked", None)
+            st.html("<div class='fw-label' style='margin-top:6px'>No data yet? Try a sample file:</div>")
+            pending = st.session_state.din_pending
+            with st.container(key="din_chips"):
+                for key, s in DI.SAMPLES.items():
+                    chosen = pending is not None and pending["kind"] == "sample" and pending["key"] == key
+                    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+                        st.button(f"{s['file']} · {s['label']}", key=f"din_chip_{key}", on_click=pick_sample,
+                                  args=(key,), type="primary" if chosen else "secondary")
+                        st.download_button("Download", DI.sample_bytes(key), s["file"], "text/csv", key=f"din_dl_{key}")
+        with t_week:
+            st.html("<div class='fw-title'>Add one week</div>"
+                    "<div class='fw-small'>Your newest week, for the hospital that's open. Weekly totals only.</div>")
+            if ws is None or ws.is_demo:
+                st.html("<div class='fw-small' style='font-size:15px'>Upload your own file first. "
+                        "Demo hospitals can't be changed.</div>")
+            else:
+                st.html(f"<div class='fw-label'>Adding to <b>{K.esc(ws.name)}</b></div>")
+                rep = K.add_week_form(ws, key="din_add_week")
+                if rep is not None and rep.ok:
+                    st.session_state.din_step = 2
+                    st.session_state.din_animate = True
+                    st.rerun()
+                if rep is not None:
+                    st.html(K.check_rows(rep) + "<div class='fw-small' style='margin-top:6px'>Nothing was saved.</div>")
 
     pending = st.session_state.din_pending
     with right, st.container(key="wcard_din_preview"):
@@ -144,9 +163,6 @@ if st.session_state.din_step == 1:
     st.stop()
 
 # ================================================================ Step 2: check & learn
-t0 = time.time()
-f, bt, feat = W.results(ws)                              # the real engine, before anything is revealed
-slow = time.time() - t0 > DI.SLOW_SECONDS
 steps = DI.reveal_steps(f, feat, series, ws.checks())
 animate = st.session_state.pop("din_animate", False) and not slow
 
@@ -154,8 +170,10 @@ with st.container(key="wcard_din_learn"):
     st.html(f"<div class='fw-title'>Check &amp; learn</div><div class='fw-small'>{K.esc(ws.name)}</div>")
     st.html(DI.reveal_html(steps, animate))
     with st.container(key="din_go_anim" if animate else "din_go", horizontal=True):
-        if st.button("See your forecast →", type="primary", key="din_see_forecast"):
-            st.session_state.din_step = 1
-            st.switch_page("pages/forecast.py")
+        if f.status == "forecast":
+            if st.button("See your forecast →", type="primary", key="din_see_forecast"):
+                st.switch_page("pages/forecast.py")
+        elif st.button("Add more weeks →", type="primary", key="din_add_more"):
+            DI.open_step1(tab="Add one week")
         st.button("← Upload another file", key="din_back", on_click=back_to_upload)
 K.footer(ws)

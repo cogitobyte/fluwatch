@@ -7,11 +7,13 @@ S2  cloud mode: the same steps write NOTHING to disk (every file under the repo 
 S3  two cloud visitors never see each other's workspaces
 S4  a demo loads the same in both modes, and data/demo/ is only read
 S5  cloud-mode switch: FLUWATCH_CLOUD=1 / 0, and off by default on this machine
-S6  the app in cloud mode: demo, new hospital, one added week, an upload, Prepare + saved settings, all
-    with nothing written to disk. In local mode the app still saves to data/hospitals/.
+S6  the app in cloud mode, through the data-in flow (Step 1 Upload): a sample file, a new hospital from an
+    uploaded file, one added week, Prepare + saved settings, all with nothing written to disk.
+    In local mode the app still saves to data/hospitals/.
 S7  fonts: embedded in the CSS in cloud mode, static-served locally
 """
 import hashlib
+from datetime import date
 import os
 import sys
 import tempfile
@@ -138,7 +140,7 @@ def _app():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(ROOT / "app" / "dashboard.py"), default_timeout=300)
     at.run()
-    at.switch_page("pages/your_data.py").run()
+    at.switch_page("pages/data_in.py").run()       # Step 1 (AppTest doesn't follow st.switch_page: pin it)
     return at
 
 
@@ -151,18 +153,30 @@ def test_app_in_both_modes():
     before = repo_files()
     with cloud():
         at = _app()
-        [b for b in at.button if b.label == demo.DEMOS["general"]["name"]][0].click().run()
+        [b for b in at.button if b.key == "din_chip_general"][0].click().run()       # the sample file
+        [b for b in at.button if b.key == "din_go_upload"][0].click().run()
         for page in ("pages/forecast.py", "pages/prepare.py"):
             at.switch_page(page).run()
             _ok(at)
-        at.switch_page("pages/your_data.py").run()
-        at.text_input[0].set_value("Cloud Test Hospital")
-        [b for b in at.button if b.label == "Open or create"][0].click().run()
+        at.switch_page("pages/data_in.py")                              # Step 1: a file of our own
+        at.session_state["din_step"] = 1
+        at.session_state["din_pending"] = {"kind": "file", "name": "upload.csv", "data": DEMO_CSV.read_bytes()}
+        at.run()
+        at.text_input(key="din_name").set_value("Cloud Test Hospital")
+        [b for b in at.button if b.key == "din_go_upload"][0].click().run()
         _ok(at)
         store = at.session_state["_fluwatch_store"]
-        assert store.kind == "memory" and store.exists("cloud-test-hospital", "profile.json")
+        assert store.kind == "memory" and store.exists("cloud-test-hospital", "weekly.csv")
         ws = Workspace.open("cloud-test-hospital", store=store)
-        ws.upload(DEMO_CSV, "upload.csv")                               # what the upload tab calls
+        n = len(ws.series())
+        at.session_state["din_step"] = 1                                # Step 1, "Add one week" tab
+        at.run()
+        at.date_input[0].set_value(date(2026, 11, 2))
+        at.number_input[0].set_value(30)
+        at.number_input[1].set_value(1000)
+        [b for b in at.button if b.label == "Add this week"][0].click().run()
+        _ok(at)
+        assert len(ws.series()) == n + 1 and ws.series()["week_start_date"].iloc[-1] == "2026-11-01"
         at.switch_page("pages/prepare.py").run()
         _ok(at)
         [b for b in at.button if b.key == "form_fill"][0].click().run()
@@ -173,7 +187,8 @@ def test_app_in_both_modes():
 
     with cloud("0"):                                                    # local mode: saved on disk as before
         at = _app()
-        [b for b in at.button if b.label == demo.DEMOS["urgent"]["name"]][0].click().run()
+        [b for b in at.button if b.key == "din_chip_urgent"][0].click().run()
+        [b for b in at.button if b.key == "din_go_upload"][0].click().run()
         _ok(at)
         assert "_fluwatch_store" not in at.session_state
         assert (C.HOSPITALS_DIR / "demo-urgent-care" / "settings.json").exists()

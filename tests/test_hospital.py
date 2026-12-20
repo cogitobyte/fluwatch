@@ -281,8 +281,9 @@ def test_no_place_names_in_hospital_flow():
             texts += [(ws.path / n).read_text() for n in ("profile.json", "checks.json")]
 
     # string constants in the hospital-flow UI source (UI v4 pages + building blocks) and the short prep items
-    for src in ["app/pages/forecast.py", "app/pages/prepare.py", "app/pages/your_data.py", "app/pages/how_it_works.py",
-                "app/components.py", "app/theme.py", "app/workspace_state.py", "src/prepare.py"]:
+    for src in ["app/pages/home.py", "app/pages/data_in.py", "app/pages/forecast.py", "app/pages/prepare.py",
+                "app/pages/how_it_works.py", "app/data_in.py", "app/components.py", "app/theme.py",
+                "app/workspace_state.py", "src/prepare.py"]:
         tree = ast.parse((C.ROOT / src).read_text(encoding="utf-8"))
         texts += [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
     import sys
@@ -304,8 +305,9 @@ def test_no_place_names_in_hospital_flow():
             brief = K.weekly_brief(ws, f, plans, "Prepare", list(zip(items, nums)), "2026-10-25")
             texts += [brief.split("</style>")[1]]                 # the visible part (skip the embedded fonts)
 
-    # the rendered hospital flow: start screen, then each demo's Forecast (+ Full history dialog), Your data,
-    # How it works - every HTML block, chart spec, button, checkbox and link label
+    # the rendered hospital flow: Home, then each demo loaded as a sample file in Step 1 -> Step 2, its Forecast
+    # (+ Full history dialog), Prepare, Step 1 again, How it works, Home - every HTML block, chart spec, button,
+    # checkbox and link label
     from streamlit.testing.v1 import AppTest
 
     def collect(at):
@@ -317,17 +319,21 @@ def test_no_place_names_in_hospital_flow():
 
     at = AppTest.from_file(str(C.ROOT / "app" / "dashboard.py"), default_timeout=180)
     at.run()
-    texts += collect(at)
-    for name in [d["name"] for d in demo.DEMOS.values()]:
+    texts += collect(at)                                           # Home
+    for key in demo.DEMOS:
         at = AppTest.from_file(str(C.ROOT / "app" / "dashboard.py"), default_timeout=180)
         at.run()
-        at.switch_page("pages/your_data.py").run()
-        [b for b in at.button if b.label == name][0].click().run()
+        at.switch_page("pages/data_in.py").run()                   # (AppTest doesn't follow st.switch_page)
+        [b for b in at.button if b.key == f"din_chip_{key}"][0].click().run()
+        texts += collect(at)                                       # Step 1 with the sample's preview
+        [b for b in at.button if b.key == "din_go_upload"][0].click().run()
+        texts += collect(at)                                       # Step 2
         at.switch_page("pages/forecast.py").run()
         texts += collect(at)
         [b for b in at.button if b.label.startswith("Full history")][0].click().run()
         texts += collect(at)
-        for page in ("pages/prepare.py", "pages/your_data.py", "pages/how_it_works.py"):
+        at.session_state["din_step"] = 1
+        for page in ("pages/prepare.py", "pages/data_in.py", "pages/how_it_works.py", "pages/home.py"):
             at.switch_page(page).run()
             texts += collect(at)
     hits = _find_places(texts)

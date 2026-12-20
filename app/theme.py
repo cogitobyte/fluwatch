@@ -143,6 +143,19 @@ div[data-baseweb="input"]:focus-within, [data-testid="stNumberInputContainer"]:f
 .st-key-pillnav [class*="st-key-nav_on"] [data-testid="stPageLink"] a {{ background: {INK}; }}
 .st-key-pillnav [class*="st-key-nav_on"] [data-testid="stPageLink"] a p {{ color: #FFFFFF; }}
 
+/* ---- step bar (components.step_bar): 4 pill buttons, locked steps faded ---- */
+.st-key-stepbar {{ background: #FFFFFF; border: 1px solid {CARD_BORDER}; border-radius: 999px; padding: 5px;
+  width: fit-content !important; margin: 0 auto; gap: 4px !important; flex-wrap: nowrap !important; }}
+.st-key-stepbar button {{ min-height: 38px !important; border: none !important; white-space: nowrap; }}
+.st-key-stepbar button[kind="secondary"] {{ background: transparent !important; }}
+.st-key-stepbar button p {{ font-size: 14px; font-weight: 600; }}
+.st-key-stepbar button:disabled {{ opacity: 0.4; }}
+@media (max-width: 640px) {{
+  .st-key-stepbar {{ padding: 3px; gap: 0 !important; }}
+  .st-key-stepbar button {{ padding: 0 8px !important; min-height: 34px !important; }}
+  .st-key-stepbar button p {{ font-size: 12px; }}
+}}
+
 /* ---- top bar: the logo is a link to Home (an invisible page link laid over it); How it works link ---- */
 .st-key-brand {{ position: relative; width: fit-content !important; }}
 .st-key-brand .stElementContainer:has([data-testid="stPageLink"]) {{ position: absolute; inset: 0; z-index: 2; margin: 0; }}

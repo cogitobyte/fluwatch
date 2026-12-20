@@ -15,6 +15,7 @@ import math
 import streamlit as st
 
 import components as K
+import data_in as DI
 import guidance as G
 import theme as T
 import workspace_state as W
@@ -27,6 +28,7 @@ series = ws.series() if ws is not None else None
 report = ws.checks() if ws is not None else None
 data_to = series["week_start_date"].iloc[-1] if series is not None else None
 K.header("Prepare", ws, data_to)
+K.step_bar(4, ws, f)
 
 
 # ---------------------------------------------------------------- "Your numbers": a 4-step question form
@@ -133,20 +135,9 @@ def settings_dialog():
     step_form("dlg")
 
 
-def go_to(page, tab=None):
-    if tab:
-        st.session_state.your_data_tab = tab
-    st.switch_page(page)
-
-
 # ---------------------------------------------------------------- no forecast: the same fallback heroes as Forecast
 if ws is None:
-    with st.container(key="hero_lilac_start"):
-        st.html(K.hero_message("Start with your data",
-                               "Prepare turns your forecast into staff, beds, vaccines and medicines to ready."))
-        if st.button("Load Demo General Hospital", type="primary", key="p_start_demo_general"):
-            W.load_demo("general")
-            st.rerun()
+    DI.no_hospital_card("p_start")
     K.footer(None)
     st.stop()
 
@@ -164,8 +155,8 @@ if f.status != "forecast":
             n = H.weeks_until_next_season(int(series["yw"].iloc[-1]))
             st.html(K.hero_message("Not enough history yet",
                                    f"Add {n} more weeks to unlock forecasts and your prep plan."))
-        if st.button("Go to Your data", type="primary", key="p_btn_to_data"):
-            go_to("pages/your_data.py", "Upload file" if blocked else "Add one week")
+        if st.button("Go to Upload", type="primary", key="p_btn_to_data"):
+            DI.open_step1(tab=None if blocked else "Add one week")
     K.footer(ws)
     st.stop()
 

@@ -22,12 +22,12 @@ f, bt, feat = W.results(ws) if ws is not None else (None, None, None)
 series = ws.series() if ws is not None else None
 report = ws.checks() if ws is not None else None
 K.header("Forecast", ws, series["week_start_date"].iloc[-1] if series is not None else None)
+K.step_bar(3, ws, f)
 
 
 def go_to_your_data(tab=None):
-    if tab:
-        st.session_state.your_data_tab = tab
-    st.switch_page("pages/your_data.py")
+    """The data now comes in through Step 1 (the Your data page is gone)."""
+    DI.open_step1(tab="Add one week" if tab == "Add one week" else None)
 
 
 def spark_card():
@@ -53,19 +53,11 @@ def full_history():
         st.caption(bt.model_note)
 
 
-# ---------------------------------------------------------------- no hospital open yet
+# ---------------------------------------------------------------- no hospital open (link, bookmark, refresh)
 if ws is None:
     left, right = st.columns(2)
-    with left, st.container(key="hero_lilac_start"):
-        st.html(K.hero_message("Start with your data",
-                               "Upload your hospital's weekly totals, or try a demo hospital first."))
-        if st.button("Load Demo General Hospital", type="primary", key="start_demo_general"):
-            DI.open_step1("general")
-        with st.container(horizontal=True):
-            if st.button("Demo Urgent Care", key="start_demo_urgent"):
-                DI.open_step1("urgent")
-            if st.button("Use my own data →", key="start_own"):
-                DI.open_step1()
+    with left:
+        DI.no_hospital_card("start")
     with right:
         st.html("<div class='fw-card fw-tall'>"
                 "<div class='fw-title'>What you'll get</div>"
@@ -92,7 +84,7 @@ if f.status == "not_enough_data" and (report is None or not report.ok):
                                    f"{n} problem{'s' if n != 1 else ''} to fix before we can forecast.", tone="fix"))
         else:
             st.html(K.hero_message("Add your weekly data", "Upload a file or add weeks one by one."))
-        if st.button("Go to Your data", type="primary", key="btn_fix_to_data"):
+        if st.button("Go to Upload", type="primary", key="btn_fix_to_data"):
             go_to_your_data("Upload file")
     with right:
         if blocked:

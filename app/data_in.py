@@ -38,11 +38,22 @@ def sample_bytes(key):
     return (C.DEMO_DIR / SAMPLES[key]["file"]).read_bytes()
 
 
-def open_step1(sample=None):
-    """Go to Step 1, with a sample file pre-selected (the start screen's demo buttons) or none."""
+def open_step1(sample=None, tab=None):
+    """Go to Step 1, with a sample file pre-selected or none; tab="Add one week" opens that tab."""
     st.session_state["din_step"] = 1
     st.session_state["din_pending"] = {"kind": "sample", "key": sample} if sample else None
+    if tab:
+        st.session_state["din_tab"] = tab
     st.switch_page(PAGE)
+
+
+def no_hospital_card(key):
+    """Forecast / Prepare opened with no hospital (a link, a bookmark, or a refreshed page on the public
+    link, which starts a new session): one line and the way back to Step 1."""
+    with st.container(key=f"hero_lilac_{key}"):
+        st.html(K.hero_message("No hospital open", "Start at Step 1: upload your weekly totals or try a sample file."))
+        if st.button("Go to Step 1 →", type="primary", key=f"{key}_to_step1"):
+            open_step1()
 
 
 # ---------------------------------------------------------------- Step 1: preview
@@ -61,6 +72,7 @@ class Preview:
     last: str = ""
     rows: pd.DataFrame = field(default_factory=pd.DataFrame)   # last 5 rows: week, flu-like, total
     report: DataCheckReport = field(default_factory=DataCheckReport)
+    raw: bool = False              # True: rows as written in a blocked file (unsorted, so no "latest" row)
 
     @property
     def ok(self):
@@ -80,7 +92,7 @@ def preview(data, filename, today=None):
         raw = normalise_columns(read_table(data, filename)).dropna(how="all")
         cols = [c for c in ("week_start", "flu_like_visits", "total_visits") if c in raw.columns]
         if cols:
-            p.weeks = len(raw)
+            p.weeks, p.raw = len(raw), True
             p.rows = raw.tail(5)[cols].rename(columns={"week_start": "week"}).reset_index(drop=True)
     except Exception:                        # noqa: BLE001  unreadable: the report already says so
         pass
@@ -96,7 +108,7 @@ def _date(d):
 
 def preview_html(p):
     """File name, weeks, date range and the last 5 rows (latest highlighted)."""
-    meta = [f"{p.weeks} week{'s' if p.weeks != 1 else ''}"] if p.weeks else []
+    meta = [f"{p.weeks} {'row' if p.raw else 'week'}{'s' if p.weeks != 1 else ''}"] if p.weeks else []
     if p.first:
         meta.append(f"{_date(p.first)} to {_date(p.last)}")
     head = (f"<div class='fw-title din-fname' style='overflow-wrap:anywhere'>{esc(p.filename)}</div>"
@@ -106,7 +118,7 @@ def preview_html(p):
     cell = "padding:9px 12px;text-align:{a}"
     rows = ""
     for i, r in p.rows.iterrows():
-        latest = i == len(p.rows) - 1
+        latest = i == len(p.rows) - 1 and not p.raw
         style = f"background:{T.YELLOW};font-weight:700" if latest else ""
         week = esc(_date(r.get("week", "")))
         vals = [esc(str(r[c])) if c in r else "" for c in ("flu_like_visits", "total_visits")]
@@ -118,18 +130,7 @@ def preview_html(p):
     return (head + "<table style='width:100%;border-collapse:separate;border-spacing:0 4px;font-size:15px;margin-top:12px'>"
             f"<tr style='color:{T.INK_SOFT};font-size:13px'><th style='{cell.format(a='left')}'>Week</th>"
             f"<th style='{cell.format(a='right')}'>Flu-like visits</th><th style='{cell.format(a='right')}'>Total visits</th></tr>"
-            f"{rows}</table><div class='fw-small'>Last 5 rows of the file.</div>")
-
-
-def step_pills(current):
-    """'1 Upload · 2 Check & learn · 3 Forecast', the current step filled in ink."""
-    out = []
-    for i, label in enumerate(("Upload", "Check & learn", "Forecast"), start=1):
-        on = i == current
-        out.append(K.pill(f"{i} {label}", T.INK if on else "#FFFFFF", "#FFFFFF" if on else T.INK,
-                          None if on else T.CARD_BORDER, extra="font-size:14px;padding:8px 16px"))
-    return ("<div class='din-steps' style='display:flex;gap:8px;justify-content:center;align-items:center'>"
-            + "".join(out) + "</div>")
+            f"{rows}</table><div class='fw-small'>Last 5 rows of the file{', as written' if p.raw else ''}.</div>")
 
 
 # ---------------------------------------------------------------- Step 2: check & learn
@@ -171,15 +172,21 @@ def history_svg(feat, weeks=104):
         return " ".join(out)
 
     parts = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {Hh}'>"]
+    drawn = []
     for col, colour in (("epi_thr", T.AMBER_LINE), ("high_thr", T.CORAL)):
         if col in d and d[col].notna().any():
+            drawn.append(col)
             parts.append(f"<path d='{path(col)}' fill='none' stroke='{colour}' stroke-width='2.5' stroke-dasharray='7 5'/>")
     parts.append(f"<path d='{path('signal')}' fill='none' stroke='{T.INK}' stroke-width='3' stroke-linejoin='round' "
                  f"stroke-linecap='round'/></svg>")
-    legend = (f"<div class='fw-small' style='margin-top:4px'>— your weekly flu-like share · "
-              f"<span style='color:{T.AMBER_LINE}'>- - normal line</span> · "
-              f"<span style='color:{T.CORAL}'>- - High line</span> · last {len(d)} weeks</div>")
-    return K.svg_img("".join(parts), "Your weekly flu-like share with your normal and High lines", "width:100%") + legend
+    keys = ["— your weekly flu-like share"]                   # only the lines actually drawn
+    if "epi_thr" in drawn:
+        keys.append(f"<span style='color:{T.AMBER_LINE}'>- - normal line</span>")
+    if "high_thr" in drawn:
+        keys.append(f"<span style='color:{T.CORAL}'>- - High line</span>")
+    legend = f"<div class='fw-small' style='margin-top:4px'>{' · '.join(keys)} · last {len(d)} weeks</div>"
+    alt = "Your weekly flu-like share" + (" with your normal and High lines" if drawn else "")
+    return K.svg_img("".join(parts), alt, "width:100%") + legend
 
 
 def reveal_steps(f, feat, series, report):

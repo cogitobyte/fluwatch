@@ -19,8 +19,9 @@ import theme as T
 
 DISPLAY_TO_INTERNAL = {"Normal": "Low", "Elevated": "Medium", "High": "High"}
 RANK = {"Normal": 0, "Elevated": 1, "High": 2}
-PAGES = [("Forecast", "pages/forecast.py"), ("Prepare", "pages/prepare.py"), ("Your data", "pages/your_data.py"),
-         ("How it works", "pages/how_it_works.py")]
+# the step bar: (label, page, Step 1/2 of the data-in page or None)
+STEPS = [("Upload", "pages/data_in.py", 1), ("Check & learn", "pages/data_in.py", 2),
+         ("Forecast", "pages/forecast.py", None), ("Prepare", "pages/prepare.py", None)]
 
 
 # ---------------------------------------------------------------- small helpers
@@ -105,6 +106,47 @@ def header(current, ws=None, data_to=None):
                     + "".join(pills) + "</div>", width="content")
         with st.container(key=f"toplink_{'on' if current == 'How it works' else 'off'}", width="content"):
             st.page_link("pages/how_it_works.py", label="How it works")
+
+
+def reached_step(ws, f):
+    """The furthest step this hospital can open: 1 (nothing yet), 2 (data saved) or 4 (a forecast exists)."""
+    if ws is None or ws.series() is None:
+        return 1
+    return 4 if f is not None and f.status == "forecast" else 2
+
+
+def step_bar(current, ws=None, f=None):
+    """'1 Upload · 2 Check & learn · 3 Forecast · 4 Prepare': the app's only navigation (under the top bar).
+    The current step is filled; steps already reached are clickable; later ones are greyed out."""
+    top = reached_step(ws, f)
+    with st.container(key="stepbar", horizontal=True, horizontal_alignment="center", gap="small"):
+        for i, (label, page, din) in enumerate(STEPS, start=1):
+            if st.button(f"{i} {label}", key=f"stepbar_{i}", type="primary" if i == current else "secondary",
+                         disabled=i > top and i != current) and i != current:
+                if din:
+                    st.session_state["din_step"] = din
+                st.switch_page(page)
+
+
+def add_week_form(ws, key="add_week"):
+    """The 'Add one week' form (moved from the old Your data page). On submit, the week is checked together
+    with the stored weeks FIRST (src/hospital_checks.check_upload, nothing saved), and only saved with
+    Workspace.add_week if nothing blocks. Returns None (not submitted), or the DataCheckReport."""
+    from datetime import date
+    from src.hospital_checks import check_upload
+    with st.form(key, border=False):
+        wk = st.date_input("Week starting", value=date.today(), format="YYYY-MM-DD")
+        a, b = st.columns(2)
+        fl = a.number_input("Flu-like visits", min_value=0, step=1)
+        tot = b.number_input("Total visits", min_value=0, step=1)
+        if not st.form_submit_button("Add this week", type="primary"):
+            return None
+    row = pd.DataFrame([{"week_start": wk.isoformat(), "flu_like_visits": int(fl), "total_visits": int(tot)}])
+    _, _, rep = check_upload(row.to_csv(index=False).encode(), "one_week.csv", existing=ws.series(),
+                             latest_national_yw=None)
+    if not rep.ok:
+        return rep
+    return ws.add_week(wk.isoformat(), int(fl), int(tot))
 
 
 def footer(ws=None):
