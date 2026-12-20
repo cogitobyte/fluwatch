@@ -86,18 +86,15 @@ LOGO_SVG = (f"<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' vie
 
 
 def header(current, ws=None, data_to=None):
-    """Logo + wordmark | pill navigation | hospital-name pill + 'Data to ...' pill."""
-    left, mid, right = st.columns([1, 1.6, 1.2], vertical_alignment="center")
-    with left:
+    """Top bar: logo + wordmark (a link to Home) | hospital-name label, 'Data to ...' pill, How it works link.
+    The logo link is a real st.page_link laid over the logo (theme.py .st-key-brand), so the session is kept."""
+    left, right = st.columns([1, 2], vertical_alignment="center")
+    with left, st.container(key="brand"):
         st.html(f"<div style='display:flex;align-items:center;gap:12px'>{svg_img(LOGO_SVG, 'FluWatch', 'width:40px;height:40px')}"
                 f"<span class='fw-display' style='font-weight:800;font-size:24px;letter-spacing:-0.04em;"
                 f"color:{T.INK}'>fluwatch</span></div>")
-    with mid:
-        with st.container(key="pillnav", horizontal=True):
-            for i, (label, path) in enumerate(PAGES):
-                with st.container(key=f"nav_{'on' if label == current else 'off'}_{i}", width="content"):
-                    st.page_link(path, label=label)
-    with right:
+        st.page_link("pages/home.py", label="FluWatch home")
+    with right, st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center", gap="small"):
         pills = []
         if ws is not None:
             pills.append(pill(esc(ws.name), T.LILAC, T.LILAC_TEXT))
@@ -105,7 +102,9 @@ def header(current, ws=None, data_to=None):
             pills.append(pill(f"Data to {day(data_to)}", "#FFFFFF", T.INK, T.CARD_BORDER))
         if pills:
             st.html("<div style='display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap'>"
-                    + "".join(pills) + "</div>")
+                    + "".join(pills) + "</div>", width="content")
+        with st.container(key=f"toplink_{'on' if current == 'How it works' else 'off'}", width="content"):
+            st.page_link("pages/how_it_works.py", label="How it works")
 
 
 def footer(ws=None):

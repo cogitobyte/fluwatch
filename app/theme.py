@@ -143,6 +143,17 @@ div[data-baseweb="input"]:focus-within, [data-testid="stNumberInputContainer"]:f
 .st-key-pillnav [class*="st-key-nav_on"] [data-testid="stPageLink"] a {{ background: {INK}; }}
 .st-key-pillnav [class*="st-key-nav_on"] [data-testid="stPageLink"] a p {{ color: #FFFFFF; }}
 
+/* ---- top bar: the logo is a link to Home (an invisible page link laid over it); How it works link ---- */
+.st-key-brand {{ position: relative; width: fit-content !important; }}
+.st-key-brand .stElementContainer:has([data-testid="stPageLink"]) {{ position: absolute; inset: 0; z-index: 2; margin: 0; }}
+.st-key-brand [data-testid="stPageLink"], .st-key-brand [data-testid="stPageLink"] a {{ position: absolute; inset: 0;
+  opacity: 0; min-height: 0 !important; }}
+div[class*="st-key-toplink"] [data-testid="stPageLink"] a {{ min-height: 38px; background: #FFFFFF;
+  border: 1px solid {CARD_BORDER}; }}
+div[class*="st-key-toplink"] [data-testid="stPageLink"] a p {{ font-size: 14px; font-weight: 600; color: {INK}; }}
+.st-key-toplink_on [data-testid="stPageLink"] a {{ background: {INK}; border-color: {INK}; }}
+.st-key-toplink_on [data-testid="stPageLink"] a p {{ color: #FFFFFF; }}
+
 /* ---- bento cards that hold widgets ---- */
 div[class*="st-key-wcard"] {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: {R_CARD}px;
   padding: {PAD}px; }}

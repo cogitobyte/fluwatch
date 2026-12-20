@@ -11,6 +11,7 @@ D5  no place names in the new flow (source strings and the rendered pages)
 D6  cloud mode: the whole flow writes nothing to disk
 D7  a dropped file never merges into a demo workspace (name box starts empty, demo names refused),
     and still merges into an open non-demo hospital
+D8  the placeholder Home: Get started -> Step 1; Continue with <hospital> -> Forecast when one is open
 
 All app runs use cloud mode (each run gets its own in-memory store), so nothing here touches data/hospitals/.
 Note: Streamlit's AppTest doesn't follow st.switch_page between runs, so the tests pin the page they act on.
@@ -123,10 +124,10 @@ def test_sample_chip_same_as_demo_loading():
             assert PR.load_settings(ws).demo
             _same_results(ws, ref)
 
-        # start screen: demo buttons open Step 1 with their sample selected; "Use my own data" with none
+        # Forecast's start screen: demo buttons open Step 1 with their sample selected; "Use my own data" with none
         for label, key in (("Load Demo General Hospital", "general"), ("Demo Urgent Care", "urgent"),
                            ("Use my own data →", None)):
-            at = _app(page=None)
+            at = _app(page="pages/forecast.py")
             [b for b in at.button if b.label == label][0].click().run()
             _ok(at)
             assert at.session_state["din_step"] == 1
@@ -251,7 +252,7 @@ def test_reveal_shows_engine_numbers():
 def test_no_place_names_in_data_in_flow():
     import ast
     texts = []
-    for src in ("app/data_in.py", "app/pages/data_in.py"):
+    for src in ("app/data_in.py", "app/pages/data_in.py", "app/pages/home.py"):
         tree = ast.parse((ROOT / src).read_text(encoding="utf-8"))
         texts += [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
 
@@ -261,12 +262,16 @@ def test_no_place_names_in_data_in_flow():
         return out + [str(b.proto) for b in at.button] + [str(t.proto) for t in at.text_input]
 
     with cloud():
+        at = _app(page=None)
+        texts += collect(at)                                        # Home, no hospital open
         for key in DM.DEMOS:
             at = _app()
             _button(at, f"din_chip_{key}").click().run()
             texts += collect(at)                                    # Step 1 with the preview
             _button(at, "din_go_upload").click().run()
             texts += collect(at)                                    # Step 2
+            at.switch_page("pages/home.py").run()
+            texts += collect(at)                                    # Home with "Continue with <name>"
         at = _app()
         texts += collect(_drop(at, _bad_file(), "bad.csv"))         # blocked preview
     hits = _find_places(texts)
@@ -335,6 +340,32 @@ def test_dropped_file_never_merges_into_a_demo():
         assert merged["week_start_date"].iloc[-1] == "2026-10-25"    # ...and the existing ones kept
 
 
+# ---------------------------------------------------------------- D8
+
+def test_home_placeholder():
+    with cloud():
+        at = _app(page=None)                                        # "/" is Home
+        _ok(at)
+        html = _html(at)
+        assert "FluWatch" in html and "Flu early warning for hospitals, from your own weekly numbers." in html
+        assert _button(at, "home_continue") is None                 # nothing open yet
+        start = _button(at, "home_start")
+        assert start.label == "Get started" and start.proto.type == "primary"
+        start.click().run()
+        _ok(at)
+        assert at.session_state["din_step"] == 1 and at.session_state["din_pending"] is None
+        assert "Drop your CSV or Excel file here" in _html(at)       # Step 1
+
+        at.switch_page(PAGE)                                        # (AppTest doesn't follow switch_page)
+        _upload_sample(at, "general")                               # a hospital is open now
+        at.switch_page("pages/home.py").run()
+        cont = _button(at, "home_continue")
+        assert cont.label == f"Continue with {DM.DEMOS['general']['name']} →"
+        cont.click().run()
+        _ok(at)
+        assert "Why we think so" in _html(at)                         # the Forecast page
+
+
 ALL_TESTS = [
     ("D1 sample chip = old demo loading; start buttons open Step 1", test_sample_chip_same_as_demo_loading),
     ("D2 preview shows the last 5 rows", test_preview_shows_last_five_rows),
@@ -343,6 +374,7 @@ ALL_TESTS = [
     ("D5 no place names in the data-in flow", test_no_place_names_in_data_in_flow),
     ("D6 cloud mode: the flow writes nothing to disk", test_cloud_flow_writes_nothing),
     ("D7 a dropped file never merges into a demo", test_dropped_file_never_merges_into_a_demo),
+    ("D8 home placeholder: Get started, Continue with <hospital>", test_home_placeholder),
 ]
 
 

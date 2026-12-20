@@ -1,5 +1,5 @@
 """Screenshots of the hospital app at 1440px and 390px -> docs/screens/:
-the 4 Forecast cases (UI v4), the 4 Prepare cases (Phase 3) and the data-in flow
+the placeholder Home, the 4 Forecast cases (UI v4), the 4 Prepare cases (Phase 3) and the data-in flow
 (Step 1 with a sample file selected, Step 2 with every step ticked).
 
     python run.py screenshots            (same as: python scripts/screenshots.py)
@@ -129,14 +129,26 @@ def open_hospital(page, url, name):
     page.get_by_placeholder("e.g. City General Hospital").fill(name)
     page.get_by_role("button", name="Open or create").click()
     settle(page, name)
-    page.get_by_role("link", name="Forecast", exact=True).click()
+    page.get_by_role("link", name="FluWatch home").click()          # the logo -> Home -> Continue with <name>
+    settle(page, "Get started")
+    page.get_by_role("button", name=f"Continue with {name}").click()
     settle(page)
 
 
-def load_sample(page, button, then_forecast=True):
-    """Start screen demo button -> Step 1 (sample pre-selected) -> Upload this file -> Step 2 -> Forecast."""
-    page.get_by_role("button", name=button).click()
+SAMPLE_CHIP = {"general": "demo_general_hospital.csv", "urgent": "demo_urgent_care.csv"}
+
+
+def pick_sample(page, key):
+    """Home -> Get started -> Step 1 -> the sample chip (preview shown)."""
+    page.get_by_role("button", name="Get started").click()
+    settle(page, "Drop your CSV or Excel file here")
+    page.get_by_role("button", name=SAMPLE_CHIP[key]).click()
     settle(page, "Last 5 rows")
+
+
+def load_sample(page, key, then_forecast=True):
+    """Home -> Step 1 (sample chip) -> Upload this file -> Step 2 -> See your forecast -> Forecast."""
+    pick_sample(page, key)
     page.get_by_role("button", name="Upload this file").click()
     settle(page, "Reading your data")
     page.get_by_role("button", name="See your forecast").wait_for(state="visible", timeout=30_000)
@@ -147,7 +159,7 @@ def load_sample(page, button, then_forecast=True):
 
 
 def go_prepare(page):
-    page.get_by_role("link", name="Prepare", exact=True).click()
+    page.get_by_role("link", name="See what to prepare").click()
     settle(page, "Your prep checklist")
 
 
@@ -173,23 +185,24 @@ def take_all(url):
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for width in WIDTHS:
-            for case in ("data_in_step1_sample", "data_in_step2", "demo_general", "demo_urgent_care",
+            for case in ("home", "data_in_step1_sample", "data_in_step2", "demo_general", "demo_urgent_care",
                          "not_enough_history", "needs_a_fix", "prepare_demo_general", "prepare_demo_urgent_care",
                          "prepare_no_settings", "weekly_brief"):
                 ctx = browser.new_context(viewport={"width": width, "height": 900})
                 page = ctx.new_page()
                 page.goto(url)
-                settle(page, "Start with your data")
-                if case == "data_in_step1_sample":
-                    page.get_by_role("button", name="Load Demo General Hospital").click()
-                    settle(page, "Last 5 rows")
+                settle(page, "Get started")                     # "/" is the Home page
+                if case == "home":
+                    pass
+                elif case == "data_in_step1_sample":
+                    pick_sample(page, "general")
                 elif case == "data_in_step2":
-                    load_sample(page, "Load Demo General Hospital", then_forecast=False)
+                    load_sample(page, "general", then_forecast=False)
                     page.wait_for_timeout(4500)                 # every step revealed and ticked
                 elif case in ("demo_general", "prepare_demo_general", "weekly_brief"):
-                    load_sample(page, "Load Demo General Hospital")
+                    load_sample(page, "general")
                 elif case in ("demo_urgent_care", "prepare_demo_urgent_care"):
-                    load_sample(page, "Demo Urgent Care")
+                    load_sample(page, "urgent")
                 else:
                     open_hospital(page, url, SAMPLES[case])
                     settle(page, {"not_enough_history": "Not enough history yet", "needs_a_fix": "Your data needs a fix",
@@ -223,7 +236,7 @@ def main():
         proc.terminate()
         proc.wait(timeout=30)
         remove_samples()
-    print("Done: 20 screenshots in docs/screens/." + ("" if ok else " Some pages are wider than the screen: see above."))
+    print("Done: 22 screenshots in docs/screens/." + ("" if ok else " Some pages are wider than the screen: see above."))
     return 0 if ok else 1
 
 
