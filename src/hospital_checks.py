@@ -114,78 +114,91 @@ def _parse_dates(col):
 
 def check_file(raw, report, today=None):
     """Structure and value rules on ONE uploaded file. Returns observed weekly rows (or None if blocked):
-    columns week_start, year, week, flu_like_visits, total_visits."""
+    columns week_start, year, week, flu_like_visits, total_visits.
+
+    Every rule runs, so the report lists ALL blocking problems in one pass (not just the first). A rule only
+    looks at what it can read: e.g. rows with an unreadable date are left out of the duplicate-week rule, and
+    the value rules skip a column that is missing or not numeric. If anything blocks, nothing is returned,
+    so nothing is saved or forecast."""
     today = pd.Timestamp(today or date.today()).normalize()
     df = normalise_columns(raw).dropna(how="all")
 
-    # personal data in column names -> reject the whole file
+    # personal data in column names -> the whole file is rejected (the other rules still report)
     personal = [c for c in df.columns if set(c.split("_")) & PERSONAL_WORDS and c not in REQUIRED]
     if personal:
         report.block("patient_level", f"Columns that look like personal data: {', '.join(personal)}. " + TOTALS_ONLY)
-        return None
 
     missing = [c for c in REQUIRED if c not in df.columns]
     if missing:
         report.block("missing_columns", f"Missing column(s): {', '.join(missing)}. The file needs exactly these "
                      "columns: week_start, flu_like_visits, total_visits (see the template).")
-        return None
 
     for c in df.columns:
-        if c in REQUIRED:
+        if c in REQUIRED or c in personal:
             continue
         if c in ALLOWED_ID_COLUMNS:
             if df[c].nunique(dropna=True) > 1:
                 report.block("several_sites", f"Column '{c}' has more than one value. Upload one hospital or site "
                              "per file.")
-                return None
             continue                                                 # one constant id: harmless, ignored
         report.warn("ignored_column", f"Column '{c}' is not used and was ignored.")
 
-    df["week_date"] = _parse_dates(df["week_start"])
-    bad = df[df["week_date"].isna()]
-    if len(bad):
-        report.block("unreadable_dates", f"{len(bad)} row(s) have a week_start that isn't a readable date "
-                     f"(e.g. '{bad['week_start'].iloc[0]}'). Use YYYY-MM-DD, for example 2025-01-05.")
-        return None
+    # dates -> epiweeks (rows with an unreadable date get no week)
+    df["week_start_iso"] = None
+    if "week_start" in df:
+        df["week_date"] = _parse_dates(df["week_start"])
+        bad = df[df["week_date"].isna()]
+        if len(bad):
+            report.block("unreadable_dates", f"{len(bad)} row(s) have a week_start that isn't a readable date "
+                         f"(e.g. '{bad['week_start'].iloc[0]}'). Use YYYY-MM-DD, for example 2025-01-05.")
+        ok = df["week_date"].notna()
+        yw = [epiweek(d) for d in df.loc[ok, "week_date"]]
+        df.loc[ok, "year"] = [y for y, _ in yw]
+        df.loc[ok, "week"] = [w for _, w in yw]
+        df.loc[ok, "week_start_iso"] = [week_start(y, w).isoformat() for y, w in yw]
 
-    yw = [epiweek(d) for d in df["week_date"]]
-    df["year"], df["week"] = [y for y, _ in yw], [w for _, w in yw]
-    df["week_start_iso"] = [week_start(y, w).isoformat() for y, w in yw]
+        # many rows for the same week = patient-level (or line-list) data; exactly 2 = a duplicated week
+        per_week = df.loc[ok].groupby("week_start_iso").size()
+        if (per_week >= 3).any():
+            report.block("patient_level", f"Some weeks have many rows (up to {per_week.max()} rows for one week). "
+                         + TOTALS_ONLY, per_week[per_week >= 3].index[:20])
+        dup = per_week[per_week == 2].index
+        if len(dup):
+            report.block("duplicate_weeks", f"These weeks appear twice: {_short(dup)}. Keep one row per week.", dup)
 
-    # many rows for the same week = patient-level (or line-list) data
-    per_week = df.groupby("week_start_iso").size()
-    if (per_week >= 3).any():
-        report.block("patient_level", f"Some weeks have many rows (up to {per_week.max()} rows for one week). "
-                     + TOTALS_ONLY, per_week[per_week >= 3].index[:20])
-        return None
-    dup = per_week[per_week == 2].index
-    if len(dup):
-        report.block("duplicate_weeks", f"These weeks appear twice: {_short(dup)}. Keep one row per week.", dup)
+    def weeks_of(rows):
+        return rows["week_start_iso"].dropna()
 
+    # numbers (a non-numeric cell becomes NaN, and NaN never trips the value rules below)
+    numeric = []
     for c in ["flu_like_visits", "total_visits"]:
+        if c not in df:
+            continue
         num = pd.to_numeric(df[c], errors="coerce")
         if num.isna().any():
             report.block("unreadable_numbers", f"Column '{c}' has empty or non-numeric values.",
-                         df.loc[num.isna(), "week_start_iso"])
+                         weeks_of(df[num.isna()]))
         df[c] = num
-    if report.blocking:
-        return None
-    if ((df["flu_like_visits"] % 1 != 0) | (df["total_visits"] % 1 != 0)).any():
+        numeric.append(c)
+    if numeric and (df[numeric].dropna() % 1 != 0).any().any():
         report.warn("not_whole_numbers", "Some visit counts were not whole numbers and were rounded.")
-        df[["flu_like_visits", "total_visits"]] = df[["flu_like_visits", "total_visits"]].round()
+        df[numeric] = df[numeric].round()
 
-    neg = df[(df["flu_like_visits"] < 0) | (df["total_visits"] < 0)]
+    neg = df[(df[numeric] < 0).any(axis=1)] if numeric else df.iloc[0:0]
     if len(neg):
-        report.block("negative", "Visit counts can't be negative.", neg["week_start_iso"])
-    zero = df[df["total_visits"] == 0]
-    if len(zero):
-        report.block("zero_total", "Total visits is 0 in some weeks; a week with no visits can't be used. "
-                     "Leave the week out instead.", zero["week_start_iso"])
-    over = df[df["flu_like_visits"] > df["total_visits"]]
-    if len(over):
-        report.block("flu_above_total", "Flu-like visits are higher than total visits in some weeks.",
-                     over["week_start_iso"])
-    if report.blocking:
+        report.block("negative", "Visit counts can't be negative.", weeks_of(neg))
+    if "total_visits" in numeric:
+        zero = df[df["total_visits"] == 0]
+        if len(zero):
+            report.block("zero_total", "Total visits is 0 in some weeks; a week with no visits can't be used. "
+                         "Leave the week out instead.", weeks_of(zero))
+    if len(numeric) == 2:
+        over = df[df["flu_like_visits"] > df["total_visits"]]
+        if len(over):
+            report.block("flu_above_total", "Flu-like visits are higher than total visits in some weeks.",
+                         weeks_of(over))
+
+    if report.blocking:                                              # report everything, save and forecast nothing
         return None
 
     future = df[df["week_date"] > today]
@@ -196,7 +209,8 @@ def check_file(raw, report, today=None):
 
     return (df.rename(columns={"week_start_iso": "week_start_date"})
               [["week_start_date", "year", "week", "flu_like_visits", "total_visits"]]
-              .astype({"flu_like_visits": int, "total_visits": int}).sort_values(["year", "week"]))
+              .astype({"year": int, "week": int, "flu_like_visits": int, "total_visits": int})
+              .sort_values(["year", "week"]))
 
 
 # ---------------------------------------------------------------- series-level rules

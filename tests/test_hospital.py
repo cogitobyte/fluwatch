@@ -320,6 +320,32 @@ def test_no_place_names_in_hospital_flow():
     assert not hits, f"place names found in the hospital flow: {sorted(hits)[:5]}"
 
 
+def test_all_blocking_problems_reported_at_once():
+    """A file with 3 different blocking problems (a duplicate week, flu-like > total, a negative count) gets
+    ALL 3 reported in one pass, with their weeks; nothing is saved and no forecast is made."""
+    good = _clean_upload().tail(30).reset_index(drop=True)
+    bad = good.copy()
+    bad.loc[5, "flu_like_visits"] = bad.loc[5, "total_visits"] + 50           # flu-like > total
+    bad.loc[12, "flu_like_visits"] = -3                                      # negative count
+    bad = pd.concat([bad, bad.iloc[[20]]], ignore_index=True)                 # a duplicated week
+    obs, series, rep = _check(bad)
+    codes = [i.code for i in rep.blocking]
+    assert {"duplicate_weeks", "flu_above_total", "negative"} <= set(codes), codes
+    assert len(codes) == len(set(codes)) == 3, codes                         # each once, nothing spurious
+    weeks = {i.code: i.weeks for i in rep.blocking}
+    assert weeks["flu_above_total"] == [good.loc[5, "week_start"]], weeks
+    assert weeks["negative"] == [good.loc[12, "week_start"]], weeks
+    assert weeks["duplicate_weeks"] == [good.loc[20, "week_start"]], weeks
+    assert obs is None and series is None and not rep.ok
+
+    with tempfile.TemporaryDirectory() as tmp:                               # through a workspace: nothing saved
+        ws = H.Workspace.create("Check Test", root=tmp)
+        ws.upload(bad.to_csv(index=False).encode(), "bad.csv", today="2026-11-30", allow_fetch=False)
+        assert ws.series() is None and len(ws.checks().blocking) == 3
+        f = H.forecast_hospital(ws, allow_fetch=False)
+        assert f.status == "not_enough_data" and not f.horizons
+
+
 def test_hero_line_agrees_with_outlook():
     """UI rule: the hero line talks about the NEXT weeks and agrees with the in-2-weeks arrow (both come from the
     same outlook), so it can never contradict the 'this week' chip (e.g. 'Dipped a little this week')."""
@@ -358,6 +384,7 @@ ALL_TESTS = [
     ("H12 no place names in the hospital flow", test_no_place_names_in_hospital_flow),
     ("H13 stale country-level data: agreed message, one step lower", test_stale_country_level_warning),
     ("H14 hero line agrees with the 2-week outlook", test_hero_line_agrees_with_outlook),
+    ("H15 all blocking problems reported in one pass", test_all_blocking_problems_reported_at_once),
 ]
 
 
