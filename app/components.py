@@ -88,7 +88,8 @@ LOGO_SVG = (f"<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' vie
 
 
 def header(current, ws=None, data_to=None):
-    """Top bar: logo + wordmark (a link to Home) | hospital-name label, 'Data to ...' pill, How it works link.
+    """Top bar: logo + wordmark (a link to Home) | hospital-name label, data status pill (its tooltip gives the
+    weeks and the last week), How it works link. data_to is no longer shown (kept for the callers).
     The logo link is a real st.page_link laid over the logo (theme.py .st-key-brand), so the session is kept."""
     left, right = st.columns([1, 2], vertical_alignment="center")
     with left, st.container(key="brand"):
@@ -101,8 +102,6 @@ def header(current, ws=None, data_to=None):
         if ws is not None:
             pills.append(pill(esc(ws.name), T.LILAC, T.LILAC_TEXT))
             pills.append(data_pill(ws))
-        if data_to:
-            pills.append(pill(f"Data to {day(data_to)}", "#FFFFFF", T.INK, T.CARD_BORDER))
         if pills:
             st.html("<div style='display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap'>"
                     + "".join(pills) + "</div>", width="content")

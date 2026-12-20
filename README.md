@@ -459,7 +459,8 @@ How it works: a separate page (link on Home and in the top bar)
 
 - **Home** (`app/pages/home.py`, a simple placeholder): title, one line, **Get started**, How it works, and
   **Continue with *hospital* →** when one is already open in this session.
-- **Top bar**: the logo (a link to Home), the open hospital's name, "Data to ...", and How it works.
+- **Top bar**: the logo (a link to Home), the open hospital's name, a data status pill ("✓ Data OK" / "N warnings"; hover for the weeks and last
+  week), and How it works.
 - **Step bar** `1 Upload · 2 Check & learn · 3 Forecast · 4 Prepare`: the only navigation on the four steps.
   Steps unlock as they are reached. With too little history, Forecast and Prepare stay locked.
 - **1 Upload**: two tabs.
