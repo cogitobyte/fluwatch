@@ -101,6 +101,10 @@ div[data-baseweb="input"]:focus-within, [data-testid="stNumberInputContainer"]:f
 /* ---- checkboxes as lilac rows (prep list) ---- */
 [data-testid="stCheckbox"] {{ background: {LILAC_SOFT}; border-radius: 16px; padding: 12px 16px; width: 100%; }}
 [data-testid="stCheckbox"] label p {{ font-size: 15px; color: {INK}; }}
+[data-testid="stCheckbox"] label > span:first-child {{ border: 2px solid #8C85A6 !important; border-radius: 6px !important;
+  background-color: #FFFFFF !important; width: 20px; height: 20px; }}
+[data-testid="stCheckbox"] label:has(input:checked) > span:first-child {{ background-color: {PURPLE} !important;
+  border-color: {PURPLE} !important; }}
 
 /* ---- file uploader: rounded dashed lilac box ---- */
 [data-testid="stFileUploaderDropzone"] {{
@@ -129,7 +133,7 @@ div[data-baseweb="input"]:focus-within, [data-testid="stNumberInputContainer"]:f
 div[class*="st-key-wcard"] {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: {R_CARD}px;
   padding: {PAD}px; }}
 div[class*="st-key-lcard"] {{ background: {LILAC}; border-radius: {R_CARD}px; padding: {PAD}px; }}
-div[class*="st-key-hero"] {{ border-radius: {R_HERO}px; padding: 32px; min-height: 500px; justify-content: center;
+div[class*="st-key-hero"] {{ border-radius: {R_HERO}px; padding: 32px; min-height: 360px; justify-content: center;
   position: relative; overflow: hidden; }}
 div[class*="st-key-hero_lilac"] {{ background: {LILAC}; }}
 div[class*="st-key-hero_fix"] {{ background: #FFFFFF; border: 3px solid {CORAL}; }}
@@ -149,7 +153,8 @@ div[class*="st-key-wcard"] [data-testid="stVerticalBlock"], div[class*="st-key-l
 .fw-hero {{ min-height: 540px; }}                      /* = the right column: ring/visits row + sparkline card */
 .fw-tiles {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }}
 .fw-rowb {{ min-height: 262px; }}                     /* Row B cards share one height */
-.fw-tall {{ min-height: 500px; }}                     /* side cards next to a non-forecast hero */
+.fw-tall {{ min-height: 360px; }}                     /* side cards next to a fallback hero (~360px) */
+.fw-grid2 {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }}
 /* prep checklist: each item a full-width lilac row */
 div[class*="st-key-wcard_prep"] .stElementContainer, div[class*="st-key-wcard_prep"] [data-testid="stCheckbox"],
 div[class*="st-key-wcard_prep"] [data-testid="stCheckbox"] label {{ width: 100% !important; }}
@@ -158,6 +163,8 @@ div[class*="st-key-wcard_prep"] [data-testid="stCheckbox"] label {{ width: 100% 
   .fw-hero {{ min-height: 0; padding: 24px !important; }}
   .fw-hero .fw-display {{ margin-top: 16px; }}
   .fw-tiles {{ grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }}   /* tiles become rows on phones */
+  .fw-deco-bottom {{ display: none; }}                 /* would show as a pale band under the tile rows */
+  .fw-grid2 {{ grid-template-columns: 1fr; }}
   .fw-tile {{ display: flex; justify-content: space-between; align-items: center; padding: 12px 16px !important; }}
   .fw-rowb, .fw-tall {{ min-height: 0; }}
   .fw-big {{ font-size: 42px; }}

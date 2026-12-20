@@ -141,8 +141,8 @@ def hero(f):
     return f"""
 <div class='fw-hero' style='position:relative;overflow:hidden;background:{b["fill"]};border-radius:{T.R_HERO}px;
             box-sizing:border-box;padding:28px;display:flex;flex-direction:column;color:{b["text"]}'>
-  <div style='position:absolute;top:-90px;right:-90px;width:300px;height:300px;border-radius:50%;background:{b["deco"][0]}'></div>
-  <div style='position:absolute;bottom:-120px;right:40px;width:260px;height:260px;border-radius:50%;background:{b["deco"][1]}'></div>
+  <div class='fw-deco fw-deco-top' style='position:absolute;top:-90px;right:-90px;width:300px;height:300px;border-radius:50%;background:{b["deco"][0]}'></div>
+  <div class='fw-deco fw-deco-bottom' style='position:absolute;bottom:-120px;right:40px;width:260px;height:260px;border-radius:50%;background:{b["deco"][1]}'></div>
   <div style='position:relative;display:flex;gap:8px;flex-wrap:wrap'>{tags}</div>
   <div class='fw-display' style='position:relative;font-weight:800;font-size:clamp(46px,6vw,76px);line-height:0.95;
               letter-spacing:-0.04em;margin:22px 0 14px 0;color:{T.INK if h1.band != "Normal" else b["text"]}'>{h1.band}</div>
@@ -242,7 +242,7 @@ def why_card(chips):
         f"<span class='fw-pill' style='font-size:14px;padding:9px 14px;"
         f"background:{T.YELLOW if hi else '#2E2650'};color:{T.INK if hi else '#FFFFFF'}'>{text}</span>"
         for text, hi in chips)
-    return (f"<div class='fw-card fw-rowb' style='background:{T.INK};border:none;color:#FFFFFF'>"
+    return (f"<div class='fw-card' style='background:{T.INK};border:none;color:#FFFFFF'>"
             f"<div class='fw-title' style='color:#FFFFFF'>Why we think so</div>"
             f"<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:16px'>{pills}</div></div>")
 
@@ -362,6 +362,21 @@ def sparkline(series, f, weeks=12):
                    f"○ expected</span>")
     return svg + ("<div class='fw-small' style='display:flex;gap:16px;flex-wrap:wrap;margin-top:12px'>"
                   + "".join(leg) + "</div>")
+
+
+def progress_card(have, to_go):
+    """'19 of 52 weeks · 33 to go' as a chunky bar (lilac track, ink fill), for hospitals without a forecast yet.
+    `to_go` comes from the engine (weeks until the next season starts, when lines become possible)."""
+    total = have + to_go
+    pct = 100 * have / total if total else 100
+    return (f"<div class='fw-card'>"
+            f"<div style='display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px'>"
+            f"<span class='fw-title'>Your progress</span>"
+            f"<span class='fw-display' style='font-weight:700;font-size:16px;letter-spacing:-0.02em'>"
+            f"{have} of {total} weeks · {to_go} to go</span></div>"
+            f"<div style='background:{T.LILAC};border-radius:999px;height:22px;margin:16px 0 12px;overflow:hidden'>"
+            f"<div style='background:{T.INK};height:100%;width:{pct:.1f}%;border-radius:999px'></div></div>"
+            f"<div style='font-size:15px;color:{T.INK_SOFT}'>Forecasts unlock when you reach one full season.</div></div>")
 
 
 # ---------------------------------------------------------------- data health / checks

@@ -33,7 +33,7 @@ def spark_card():
     """Sparkline card, with 'Full history ->' opening the full chart in a dialog."""
     with st.container(key="wcard_spark"):
         a, b = st.columns([3, 1], vertical_alignment="center")
-        a.html("<div class='fw-title'>Last 12 weeks + what's next</div>")
+        a.html(f"<div class='fw-title'>{'Last 12 weeks + what' + chr(39) + 's next' if f.status == 'forecast' else 'Last 12 weeks'}</div>")
         with b, st.container(key="fullhist", horizontal=True, horizontal_alignment="right"):
             open_full = feat is not None and st.button("Full history →", key="btn_fullhist")
         st.html(K.sparkline(series, f))
@@ -70,7 +70,7 @@ if ws is None:
     with right:
         st.html("<div class='fw-card fw-tall'>"
                 "<div class='fw-title'>What you'll get</div>"
-                "<div style='display:flex;flex-direction:column;gap:12px;margin-top:18px'>"
+                "<div class='fw-grid2' style='margin-top:18px'>"
                 + "".join(f"<div style='background:{T.LILAC_SOFT};border-radius:16px;padding:14px 16px;font-size:15px'>"
                           f"<b>{t}</b><br><span class='fw-small'>{s}</span></div>" for t, s in [
                               ("Normal, Elevated or High", "for next week and the week after"),
@@ -119,6 +119,8 @@ if f.status != "forecast":
             go_to_your_data("Add one week")
     with right:
         spark_card()
+        if f.status == "not_enough_history":
+            st.html(K.progress_card(len(series), n))
     K.footer(ws)
     st.stop()
 

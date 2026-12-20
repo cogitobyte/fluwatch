@@ -9,7 +9,8 @@ Needs Playwright with Chromium (a development tool, not needed to run the app):
 What it does:
   1. builds two crafted uploads from the committed demo data and saves them in two sample workspaces:
        - "Sample Community Clinic": 20 weeks inside one season          -> "Not enough history yet" hero
-       - "Sample Test Hospital": a duplicated week + flu-like > total   -> "Your data needs a fix" hero
+       - "Sample Test Hospital": a duplicated week, flu-like > total and a negative count
+                                                                        -> "Your data needs a fix" hero (3 problems)
   2. starts the app on a free local port (its own server, stopped at the end)
   3. drives the real app in Chromium like a user (demo buttons, typing the hospital name, the pill nav)
   4. saves a full-content screenshot per case and width, and reports anything wider than the page
@@ -43,6 +44,7 @@ def sample_uploads():
     short = d[(d.week_start >= "2025-10-05") & (d.week_start <= "2026-02-15")]      # one season, no earlier one
     bad = d.tail(12).reset_index(drop=True)
     bad.loc[3, "flu_like_visits"] = bad.loc[3, "total_visits"] + 50                 # flu-like > total
+    bad.loc[9, "flu_like_visits"] = -4                                              # a negative count
     bad = pd.concat([bad, bad.iloc[[7]]], ignore_index=True)                        # a duplicated week
     return {SAMPLES["not_enough_history"]: short.to_csv(index=False).encode(),
             SAMPLES["needs_a_fix"]: bad.to_csv(index=False).encode()}
