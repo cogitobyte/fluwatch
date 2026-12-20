@@ -12,6 +12,7 @@ All numbers come from the engine (src/hospital.py) via workspace_state.results()
 import streamlit as st
 
 import components as K
+import data_in as DI
 import guidance as G
 import theme as T
 import workspace_state as W
@@ -59,14 +60,12 @@ if ws is None:
         st.html(K.hero_message("Start with your data",
                                "Upload your hospital's weekly totals, or try a demo hospital first."))
         if st.button("Load Demo General Hospital", type="primary", key="start_demo_general"):
-            W.load_demo("general")
-            st.rerun()
+            DI.open_step1("general")
         with st.container(horizontal=True):
             if st.button("Demo Urgent Care", key="start_demo_urgent"):
-                W.load_demo("urgent")
-                st.rerun()
+                DI.open_step1("urgent")
             if st.button("Use my own data →", key="start_own"):
-                go_to_your_data()
+                DI.open_step1()
     with right:
         st.html("<div class='fw-card fw-tall'>"
                 "<div class='fw-title'>What you'll get</div>"

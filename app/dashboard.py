@@ -36,6 +36,7 @@ MAIN = [
     st.Page("pages/prepare.py", title="Prepare", icon=":material/inventory_2:"),
     st.Page("pages/your_data.py", title="Your data", icon=":material/upload_file:"),
     st.Page("pages/how_it_works.py", title="How it works", icon=":material/help:"),
+    st.Page("pages/data_in.py", title="Upload", icon=":material/upload:"),     # Step 1-2 of the data-in flow
 ]
 LEGACY = [
     st.Page("pages/overview.py", title="Overview", icon=":material/space_dashboard:"),

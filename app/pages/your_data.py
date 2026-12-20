@@ -8,6 +8,7 @@ from datetime import date
 import streamlit as st
 
 import components as K
+import data_in as DI
 import theme as T
 import workspace_state as W
 from src import config as C
@@ -51,11 +52,11 @@ with right, st.container(key="wcard_add"):
                 ws.add_week(wk.isoformat(), int(fl), int(tot))
                 st.rerun()
     with t_file:
-        up = st.file_uploader("Weekly totals (CSV or Excel)", type=["csv", "xlsx"], label_visibility="collapsed")
+        st.html("<div class='fw-small' style='font-size:15px'>Drop a CSV or Excel file, see a preview, then "
+                "FluWatch checks it and learns your normal.</div>")
         with st.container(horizontal=True):
-            if st.button("Check and save", type="primary", key="save_file", disabled=ws is None or up is None):
-                ws.upload(up.getvalue(), up.name)
-                st.rerun()
+            if st.button("Upload a file →", type="primary", key="open_upload"):
+                DI.open_step1()
             st.download_button("Download template", (C.TEMPLATES_DIR / "hospital_weekly_template.csv").read_bytes(),
                                "hospital_weekly_template.csv", "text/csv")
         st.html("<div class='fw-small'>Columns: <b>week_start</b> (date) · <b>flu_like_visits</b> · "
