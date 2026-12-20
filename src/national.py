@@ -221,6 +221,9 @@ def get_national(upto_yw=None, snapshot=None, allow_fetch=True):
     snapshot    : path to a saved table (demo hospitals are pinned to the snapshot they were built with)
     allow_fetch : False = never touch the internet
     """
+    from . import storage                                        # cloud: bundled CDC files only, no fetch,
+    if storage.cloud_mode():                                     # so nothing is ever written to data/raw/
+        allow_fetch = False
     if snapshot is not None:
         t = finish_table(pd.read_csv(snapshot))
         return NationalData(t, int(t.dropna(subset=["nat_ili"])["yw"].max()), "snapshot")

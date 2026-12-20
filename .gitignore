@@ -4,3 +4,11 @@ __pycache__/
 .claude/settings.local.json
 data/hospitals/
 data/raw/national_cache*
+# local secrets and scratch (never commit)
+.streamlit/secrets.toml
+.env
+.venv/
+venv/
+.pytest_cache/
+*.log
+docs/screens/_brief.html

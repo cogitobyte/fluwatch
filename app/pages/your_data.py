@@ -26,7 +26,7 @@ with left, st.container(key="wcard_workspace"):
     with st.form("open_ws", border=False):
         name = st.text_input("Hospital name", placeholder="e.g. City General Hospital", label_visibility="collapsed")
         if st.form_submit_button("Open or create", type="primary") and name.strip():
-            W.open_workspace(H.Workspace.create(name.strip()))
+            W.open_workspace(W.create_workspace(name.strip()))
             st.rerun()
     st.html("<div class='fw-label' style='margin-top:6px'>Or load a demo hospital</div>")
     with st.container(horizontal=True):

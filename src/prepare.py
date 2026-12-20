@@ -124,8 +124,7 @@ def validate(values):
 def load_settings(workspace):
     """The hospital's settings. Demo example values load ONLY for a demo workspace; anything else marked
     demo is ignored (so a demo file copied into a real workspace can never show its numbers)."""
-    path = workspace.path / "settings.json"
-    raw = json.loads(path.read_text()) if path.exists() else {}
+    raw = json.loads(workspace.read_text("settings.json")) if workspace.exists("settings.json") else {}
     if raw.get("demo") and not workspace.is_demo:
         raw = {}
     values, _ = validate(raw.get("values", {}))
@@ -141,7 +140,7 @@ def save_settings(workspace, values, demo=False, example=False):
     clean, errors = validate(values)
     if errors:
         return errors
-    (workspace.path / "settings.json").write_text(
+    workspace.write_text("settings.json",
         json.dumps({"demo": bool(demo), "example": bool(example) and not demo, "values": clean}, indent=2))
     return {}
 

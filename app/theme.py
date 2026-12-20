@@ -39,6 +39,8 @@ DISPLAY_FONT = "'Unbounded', 'Outfit', system-ui, sans-serif"
 BODY_FONT = "'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif"
 
 # Bundled fonts (app/static/fonts, served by Streamlit static serving) with Google Fonts as the online fallback.
+# On Streamlit Community Cloud the app is served through a proxy path, so there the same two files are
+# embedded in the CSS instead (_fonts below): they always load, whatever URL the app is at.
 _FONTS = """
 @font-face { font-family: 'Unbounded'; font-weight: 200 900; font-display: swap;
   src: url('app/static/fonts/unbounded-latin.woff2') format('woff2'),
@@ -217,6 +219,27 @@ div[class*="st-key-wcard_prep"] [data-testid="stCheckbox"] label {{ width: 100% 
 """
 
 
+_EMBEDDED = None
+
+
+def _fonts():
+    """Local: static-served font files. Cloud: the same files embedded as data URIs (83 KB, built once)."""
+    global _EMBEDDED
+    from src import storage
+    if not storage.cloud_mode():
+        return _FONTS
+    if _EMBEDDED is None:
+        import base64
+        from pathlib import Path
+        d = Path(__file__).resolve().parent / "static" / "fonts"
+        _EMBEDDED = ""
+        for fam, f in (("Unbounded", "unbounded-latin.woff2"), ("Outfit", "outfit-latin.woff2")):
+            b64 = base64.b64encode((d / f).read_bytes()).decode("ascii")
+            _EMBEDDED += (f"@font-face {{ font-family: '{fam}'; font-weight: 100 900; font-display: swap; "
+                          f"src: url(data:font/woff2;base64,{b64}) format('woff2'); }}\n")
+    return _EMBEDDED
+
+
 def inject():
     """Fonts + CSS for the hospital-flow pages. Call once per page run (dashboard.py does)."""
-    st.html(f"<style>{_FONTS}{_CSS}</style>")
+    st.html(f"<style>{_fonts()}{_CSS}</style>")

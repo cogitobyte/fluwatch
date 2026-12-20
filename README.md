@@ -55,7 +55,11 @@ Final locked test on **2023-24 to 2025-26** (3 unseen seasons, about 8,000 state
 
 ## 🚀 Quick Start
 
-**Requirements:** Python 3.10+
+**Requirements:** Python 3.10 (tested on 3.10.8). `requirements.txt` pins the exact versions the saved models
+need. For screenshots, also `pip install -r requirements-dev.txt`.
+
+**🌐 Public link:** see [DEPLOY.md](DEPLOY.md) (Streamlit Community Cloud). In cloud mode (`FLUWATCH_CLOUD=1`)
+each visitor's hospitals live only in their own session's memory: nothing is written to disk.
 
 ```bash
 pip install -r requirements.txt
@@ -101,7 +105,8 @@ flu-surveillance-sandbox/
 │   ├── hospital_checks.py  #   Phase 2: upload checks (DataCheckReport)
 │   ├── hospital.py         #   Phase 2: workspaces, own/provisional lines, forecast, backtest, CLI
 │   ├── demo.py             #   Phase 2: demo hospitals + their backtest model (+ demo settings)
-│   └── prepare.py          #   Phase 3: Prepare page engine (settings, baseline, formulas)
+│   ├── prepare.py          #   Phase 3: Prepare page engine (settings, baseline, formulas)
+│   └── storage.py          #   where workspaces live: disk (local) or the visitor's memory (cloud)
 ├── models/
 │   ├── flu/                # location-free model (Phase 1): model_h1/h2.joblib + model_card.json,
 │   │                       #   backtest_demo_h1/h2.joblib (demo backtest model, never saw the demo source)
@@ -111,7 +116,9 @@ flu-surveillance-sandbox/
 ├── reports/phase3_notes.md     # Phase 3: Prepare page: demo numbers, assumptions, limits
 ├── tests/test_leakage.py   # leakage tests A-D
 ├── tests/test_hospital.py  # hospital engine + UI tests H1-H15
-├── tests/test_prepare.py   # Prepare page engine tests P1-P11
+├── tests/test_prepare.py   # Prepare page engine tests P1-P13
+├── tests/test_storage.py   # local vs cloud storage tests S1-S7
+├── DEPLOY.md               # step by step: public link on Streamlit Community Cloud
 ├── scripts/screenshots.py  # `python run.py screenshots`: app screenshots -> docs/screens/
 ├── notebooks/
 │   └── epidemic_research.ipynb   # research notebook: the evidence behind every design choice

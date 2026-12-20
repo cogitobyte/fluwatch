@@ -14,7 +14,6 @@
 The source region is recorded HERE and in data/demo/README.md only. It must never appear in the app.
 """
 import json
-import shutil
 from datetime import date
 
 import joblib
@@ -137,14 +136,17 @@ def train_demo_backtest_model():
 
 # ---------------------------------------------------------------- loading a demo into a workspace
 
-def load_demo(key, root=None):
-    """A fresh workspace for a demo hospital (any earlier copy is replaced), pinned to its snapshot."""
+def load_demo(key, root=None, store=None):
+    """A fresh workspace for a demo hospital (any earlier copy is replaced), pinned to its snapshot.
+    data/demo/ is only READ: the workspace copy goes into `store` (data/hospitals/ by default, or a
+    visitor's MemoryStore on the cloud)."""
+    from . import storage
     from .hospital import Workspace, slugify
     d = DEMOS[key]
-    root = root or C.HOSPITALS_DIR
-    shutil.rmtree(root / slugify(d["name"]), ignore_errors=True)
+    store = store or storage.DiskStore(root or C.HOSPITALS_DIR)
+    store.remove(slugify(d["name"]))
     snap = (C.DEMO_DIR / d["file"].replace(".csv", "_national.csv")).relative_to(C.ROOT).as_posix()
-    ws = Workspace.create(d["name"], root=root, demo=key, national_snapshot=snap, note=DEMO_UI_NOTE)
+    ws = Workspace.create(d["name"], store=store, demo=key, national_snapshot=snap, note=DEMO_UI_NOTE)
     ws.upload(C.DEMO_DIR / d["file"], d["file"])
     from .prepare import save_settings
     save_settings(ws, DEMO_SETTINGS[key], demo=True)            # example settings, marked as demo

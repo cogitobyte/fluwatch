@@ -1,0 +1,5 @@
+# Only for `python run.py screenshots` (not needed to run or deploy the app):
+#   pip install -r requirements-dev.txt && python -m playwright install chromium
+-r requirements.txt
+playwright==1.66.1
+pillow==12.1.0

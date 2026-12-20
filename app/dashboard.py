@@ -16,6 +16,8 @@ from pathlib import Path
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # so pages can "import style, data, ..."
+if str(Path(__file__).resolve().parents[1]) not in sys.path:   # the repo root, for "from src import ..."
+    sys.path.append(str(Path(__file__).resolve().parents[1]))   # (after app/, so "import data" is app/data.py)
 import data as D      # noqa: E402
 import state as S     # noqa: E402
 import style as UI    # noqa: E402

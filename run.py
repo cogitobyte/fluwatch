@@ -35,7 +35,7 @@ def run_app():
 
 
 def run_tests():
-    from tests import test_hospital, test_leakage, test_prepare
+    from tests import test_hospital, test_leakage, test_prepare, test_storage
     print("=== Leakage tests ===")
     for name, test in test_leakage.ALL_TESTS:
         test()
@@ -44,6 +44,8 @@ def run_tests():
     test_hospital.run_all()
     print("=== Prepare tests ===")
     test_prepare.run_all()
+    print("=== Storage tests (local and cloud mode) ===")
+    test_storage.run_all()
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ Bands are shown as Normal / Elevated / High (internally Low / Medium / High).
 Confidence ladder:  High (own lines)  ->  Reduced (provisional lines)  ->  Low (stale country-level data on top)
                     ->  no forecast: "Not enough history yet" (no lines) / "Not enough data" (blocked, < 5 weeks).
 """
+import io
 import json
 import re
 import shutil
@@ -23,6 +24,7 @@ import pandas as pd
 
 from . import config as C
 from . import national as N
+from . import storage as S
 from .epiweek import week_start
 from .features_relative import allowed_features, build_relative_features
 from .hospital_checks import DataCheckReport, check_upload
@@ -45,26 +47,49 @@ def slugify(name):
 
 
 class Workspace:
-    """data/hospitals/<slug>/: profile.json, weekly.csv (cleaned series), uploads/, checks.json."""
+    """One hospital: profile.json, weekly.csv (cleaned series), uploads/, checks.json, settings.json.
 
-    def __init__(self, path):
-        self.path = Path(path)
-        self.profile = json.loads((self.path / "profile.json").read_text())
+    Kept in a store (src/storage.py): a folder under data/hospitals/ locally, or the visitor's own memory
+    on Streamlit Community Cloud. Every read and write goes through read_bytes / write_bytes below.
+    Workspace(path) still opens a folder on disk (command line and older tests)."""
+
+    def __init__(self, path=None, store=None, slug=None):
+        if store is None:                                       # Workspace(Path("data/hospitals/x"))
+            path = Path(path)
+            store, slug = S.DiskStore(path.parent), path.name
+        self.store, self.slug = store, slug
+        self.path = store.path(slug)                            # a real folder only for a DiskStore
+        self.profile = json.loads(self.read_text("profile.json"))
+
+    # -- file access (through the store)
+    def exists(self, name):
+        return self.store.exists(self.slug, name)
+
+    def read_bytes(self, name):
+        return self.store.read_bytes(self.slug, name)
+
+    def read_text(self, name):
+        return self.read_bytes(name).decode("utf-8")
+
+    def write_bytes(self, name, data):
+        self.store.write_bytes(self.slug, name, data)
+
+    def write_text(self, name, text):
+        self.write_bytes(name, text.encode("utf-8"))
 
     # -- create / open
     @classmethod
-    def create(cls, name, root=None, **extra):
-        root = Path(root or C.HOSPITALS_DIR)
-        path = root / slugify(name)
-        (path / "uploads").mkdir(parents=True, exist_ok=True)
-        if not (path / "profile.json").exists():
+    def create(cls, name, root=None, store=None, **extra):
+        store = store or S.DiskStore(root or C.HOSPITALS_DIR)
+        slug = slugify(name)
+        if not store.exists(slug, "profile.json"):
             prof = {"name": name, "created": date.today().isoformat(), **extra}
-            (path / "profile.json").write_text(json.dumps(prof, indent=2))
-        return cls(path)
+            store.write_bytes(slug, "profile.json", json.dumps(prof, indent=2).encode("utf-8"))
+        return cls(store=store, slug=slug)
 
     @classmethod
-    def open(cls, slug, root=None):
-        return cls(Path(root or C.HOSPITALS_DIR) / slug)
+    def open(cls, slug, root=None, store=None):
+        return cls(store=store or S.DiskStore(root or C.HOSPITALS_DIR), slug=slug)
 
     @property
     def name(self):
@@ -76,12 +101,10 @@ class Workspace:
 
     # -- stored data
     def series(self):
-        f = self.path / "weekly.csv"
-        return pd.read_csv(f) if f.exists() else None
+        return pd.read_csv(io.BytesIO(self.read_bytes("weekly.csv"))) if self.exists("weekly.csv") else None
 
     def checks(self):
-        f = self.path / "checks.json"
-        return DataCheckReport.from_dict(json.loads(f.read_text())) if f.exists() else None
+        return DataCheckReport.from_dict(json.loads(self.read_text("checks.json"))) if self.exists("checks.json") else None
 
     def national(self, upto_yw=None, allow_fetch=True):
         """Demo hospitals are pinned to the country-level snapshot they were built with; real uploads use live data."""
@@ -96,7 +119,7 @@ class Workspace:
         filename = Path(filename).name
         data = source if isinstance(source, (bytes, bytearray)) else Path(source).read_bytes()
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        (self.path / "uploads" / f"{stamp}_{filename}").write_bytes(data)
+        self.write_bytes(f"uploads/{stamp}_{filename}", data)
         return self._apply(data, filename, today, allow_fetch)
 
     def add_week(self, week_start_date, flu_like_visits, total_visits, today=None, allow_fetch=True):
@@ -110,8 +133,8 @@ class Workspace:
         latest = (lambda yw: self.national(yw, allow_fetch).latest_yw)
         obs, series, report = check_upload(data, filename, existing=existing, latest_national_yw=latest, today=today)
         if series is not None:
-            series.to_csv(self.path / "weekly.csv", index=False)
-        (self.path / "checks.json").write_text(json.dumps(report.to_dict(), indent=2))
+            self.write_text("weekly.csv", series.to_csv(index=False))
+        self.write_text("checks.json", json.dumps(report.to_dict(), indent=2))
         return report
 
 

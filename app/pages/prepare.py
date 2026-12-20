@@ -41,7 +41,7 @@ STEP_RESOURCE = {"Beds": "beds", "Staff": "staff", "Medicines and tests": "medic
 
 
 def _keys():
-    slug = ws.path.name
+    slug = ws.slug
     return f"answers::{slug}", f"answer_flags::{slug}", f"answers_src::{slug}"
 
 
@@ -84,7 +84,7 @@ def step_form(prefix):
     """The step pills, the current step's questions with +/- steppers, a live preview and the buttons."""
     a_key, f_key, _ = _keys()
     answers, flags = st.session_state[a_key], st.session_state[f_key]
-    step_key = f"{prefix}_step::{ws.path.name}"
+    step_key = f"{prefix}_step::{ws.slug}"
     st.session_state.setdefault(step_key, PR.GROUPS[0])
     st.segmented_control("Step", PR.GROUPS, key=step_key, format_func=STEP_LABELS.get, required=True,
                          label_visibility="collapsed")
@@ -93,7 +93,7 @@ def step_form(prefix):
     st.html(f"<div class='fw-label' style='margin-top:4px'>Step {i + 1} of {len(PR.GROUPS)} · {step}</div>")
 
     for q in PR.QUESTIONS_BY_GROUP[step]:
-        wkey = f"{prefix}::{ws.path.name}::{q.key}"
+        wkey = f"{prefix}::{ws.slug}::{q.key}"
         v = answers.get(q.key)
         st.session_state[wkey] = None if v is None else min(max(float(v), q.lo), q.hi)
         st.number_input(q.text, min_value=float(q.lo), max_value=float(q.hi), value=None, step=float(q.step),
@@ -208,7 +208,7 @@ for row in (order[:2], order[2:]):
                         + ", ".join(PR.BY_KEY[k].label[0].lower() + PR.BY_KEY[k].label[1:] for k in res.missing)
                         + ".</div>")
                 if st.button("Add your numbers", type="primary", key=f"add_{key}"):
-                    st.session_state[f"dlg_step::{ws.path.name}"] = PR.BY_KEY[res.missing[0]].group   # first gap
+                    st.session_state[f"dlg_step::{ws.slug}"] = PR.BY_KEY[res.missing[0]].group   # first gap
                     settings_dialog()
                 continue
             st.html(K.resource_body(res))
@@ -224,7 +224,7 @@ tier = G.readiness_tier(internal[h1.band], internal[h2.band], h2.probabilities["
 items = G.PREP_SHORT[tier]
 numbers = [K.checklist_number(G.PREP_RESOURCE.get(t), plans[1]) for t in items]
 with c1, st.container(key="wcard_prep"):
-    keys = [f"prep::{ws.path.name}::{tier}::{i}" for i in range(len(items))]       # same state as Forecast
+    keys = [f"prep::{ws.slug}::{tier}::{i}" for i in range(len(items))]       # same state as Forecast
     done = sum(bool(st.session_state.get(k)) for k in keys)
     st.html(f"<div style='display:flex;justify-content:space-between;align-items:baseline'>"
             f"<span class='fw-title'>Your prep checklist</span>"
@@ -249,7 +249,7 @@ with st.container(key="wcard_brief"):
     brief = K.weekly_brief(ws, f, plans, G.HEALTH_TEAM[tier]["title"], list(zip(items, numbers)), data_to)
     with b_:
         st.download_button("Download weekly brief", brief.encode("utf-8"),
-                           f"fluwatch_brief_{ws.path.name}_{data_to}.html", "text/html", type="primary",
+                           f"fluwatch_brief_{ws.slug}_{data_to}.html", "text/html", type="primary",
                            key="dl_brief")
 
 K.footer(ws)
