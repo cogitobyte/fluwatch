@@ -276,7 +276,7 @@ def test_no_place_names_in_data_in_flow():
             _button(at, "din_go_upload").click().run()
             texts += collect(at)                                    # Step 2
             at.switch_page("pages/home.py").run()
-            texts += collect(at)                                    # Home with "Continue with <name>"
+            texts += collect(at)                                    # Home with a hospital open
         at = _app()
         texts += collect(_drop(at, _bad_file(), "bad.csv"))         # blocked preview
     hits = _find_places(texts)
@@ -347,28 +347,50 @@ def test_dropped_file_never_merges_into_a_demo():
 
 # ---------------------------------------------------------------- D8
 
-def test_home_placeholder():
+def test_home():
+    import json
+    import home_example as E
     with cloud():
         at = _app(page=None)                                        # "/" is Home
         _ok(at)
         html = _html(at)
-        assert "FluWatch" in html and "Flu early warning for hospitals, from your own weekly numbers." in html
-        assert _button(at, "home_continue") is None                 # nothing open yet
+        assert ">epitrend</span>" in html and "fluwatch" not in html.lower()
+        assert "2 weeks ahead." in html and "Now forecasting flu-like illness. More diseases next." in html
+        assert [b.key for b in at.button] == ["home_start"]         # ONE button, no demo shortcuts
         start = _button(at, "home_start")
-        assert start.label == "Get started" and start.proto.type == "primary"
+        assert start.label == "Get started →" and start.proto.type == "primary"
+
+        # the example = Demo General's own weeks, forecast and Prepare plan; the visitor's session is untouched
+        ref = DM.load_demo("general", store=S.MemoryStore())
+        f, plans = PR.prepare_hospital(ref, allow_fetch=False)
+        ex = E.example()
+        assert ex["weeks"] == ref.series()["flu_like_visits"].tail(5).tolist()
+        assert ex["forecast"] == [hz.visits_mid for hz in f.horizons] and ex["usual"] == plans[1].baseline
+        res = plans[1].resources
+        extras = [res["staff"].quantities[0], res["beds"].quantities[0], *res["medicines"].quantities]
+        for text, q in zip(ex["pills"], extras, strict=True):
+            assert text.startswith(f"+{q.extra():g} ") and text in html, text
+        assert E.chart_html(ex) in "".join(h.proto.body for h in at.get("html"))
+        assert "hospital_slug" not in at.session_state
+        store = at.session_state["_fluwatch_store"] if "_fluwatch_store" in at.session_state else None
+        assert store is None or not store.exists(H.slugify(DM.DEMOS["general"]["name"]), "profile.json")
+
+        card = json.loads((C.MODEL_DIR / "flu" / "model_card.json").read_text(encoding="utf-8"))
+        row = [r for r in card["metrics"]["A_locked_test"]
+               if r["horizon"] == 1 and r["model"] == "Location-free " + card["model"]]
+        assert len(row) == 1
+        assert f"it spotted {row[0]['turns_caught']} of {row[0]['turns_total']} surges a week early." in html
+
         start.click().run()
         _ok(at)
         assert at.session_state["din_step"] == 1 and at.session_state["din_pending"] is None
         assert "Drop your CSV or Excel file here" in _html(at)       # Step 1
 
         at.switch_page(PAGE)                                        # (AppTest doesn't follow switch_page)
-        _upload_sample(at, "general")                               # a hospital is open now
+        _upload_sample(at, "general")                               # a hospital is open now: still one button
         at.switch_page("pages/home.py").run()
-        cont = _button(at, "home_continue")
-        assert cont.label == f"Continue with {DM.DEMOS['general']['name']} →"
-        cont.click().run()
         _ok(at)
-        assert "Why we think so" in _html(at)                         # the Forecast page
+        assert [b.key for b in at.button] == ["home_start"]
 
 
 # ---------------------------------------------------------------- D9
@@ -414,8 +436,11 @@ def test_step_bar_navigation():
         assert _steps(at)[3][1] and _steps(at)[4][1]                # locked
         _button(at, "din_add_more").click().run()
         assert at.session_state["din_step"] == 1
-        at.switch_page("pages/home.py").run()                       # Continue -> Step 2 (no forecast yet)
-        _button(at, "home_continue").click().run()
+        at.switch_page("pages/home.py").run()                       # Get started, then the step bar -> Step 2
+        _button(at, "home_start").click().run()
+        assert at.session_state["din_step"] == 1
+        at.switch_page(PAGE)
+        _button(at, "stepbar_2").click().run()
         assert at.session_state["din_step"] == 2 and "Not yet: add" in _html(at)
 
     # the Your data page and the legacy views are gone from the app (legacy files stay in the repo)
@@ -501,7 +526,7 @@ ALL_TESTS = [
     ("D5 no place names in the data-in flow", test_no_place_names_in_data_in_flow),
     ("D6 cloud mode: the flow writes nothing to disk", test_cloud_flow_writes_nothing),
     ("D7 a dropped file never merges into a demo", test_dropped_file_never_merges_into_a_demo),
-    ("D8 home placeholder: Get started, Continue with <hospital>", test_home_placeholder),
+    ("D8 Home: one button, example and facts match their sources", test_home),
     ("D9 step bar: unlocks, navigates, locks without a forecast; no Your data / legacy", test_step_bar_navigation),
     ("D10 Add one week tab: saves, blocks safely, demos read-only", test_add_one_week_tab),
     ("D11 a changed src/ module is reloaded after a redeploy", test_reload_guard),

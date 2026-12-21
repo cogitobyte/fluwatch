@@ -9,7 +9,7 @@ Needs Playwright with Chromium (a development tool, not needed to run the app):
     python -m playwright install chromium
 
 Cases (each at both widths):
-  home                          the placeholder Home
+  home                          the Home page
   data_in_step1_sample          Step 1 with the Demo General sample selected (preview)
   data_in_step2                 Step 2 with every step ticked
   demo_general, demo_urgent_care            the Forecast page for each sample file

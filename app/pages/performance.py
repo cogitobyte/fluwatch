@@ -14,7 +14,7 @@ import style as UI
 
 results = D.load_results()
 test = D.load_test()
-MODELS = {"Gradient boosting": "Gradient boosting (FluWatch)", "Persistence": "Persistence (copy this week)",
+MODELS = {"Gradient boosting": "Gradient boosting (EpiTrend)", "Persistence": "Persistence (copy this week)",
           "Seasonal naive": "Seasonal naive (same week last year)"}
 
 # ---------------------------------------------------------------------------
@@ -47,7 +47,7 @@ else:
             best = df.loc[df["model"] == "Gradient boosting", "macro_F1"]
             base = df.loc[df["model"] == "Persistence", "macro_F1"]
             if not best.empty and not base.empty:
-                st.html(f"<div class='fw-section'>FluWatch beats both simple baselines {h_label}</div>"
+                st.html(f"<div class='fw-section'>EpiTrend beats both simple baselines {h_label}</div>"
                         f"<div class='fw-muted'>Macro-F1 {best.iloc[0]:.3f} vs {base.iloc[0]:.3f} for copying this "
                         "week. Macro-F1 averages how well Low, Medium and High are each predicted.</div>")
             UI.show(C.f1_bars(df), key="f1bars")
@@ -61,7 +61,7 @@ else:
         with st.container(key="card_horizon"):
             gb_rows = results[results["model"] == "Gradient boosting"].set_index("horizon")["macro_F1"]
             st.html("<div class='fw-section'>The further ahead, the less certain</div>"
-                    "<div class='fw-muted'>FluWatch macro-F1 by warning time.</div>")
+                    "<div class='fw-muted'>EpiTrend macro-F1 by warning time.</div>")
             if {1, 2} <= set(gb_rows.index):
                 UI.show(C.horizon_line(gb_rows.loc[1], gb_rows.loc[2]), key="hline")
 

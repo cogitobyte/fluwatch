@@ -329,6 +329,6 @@ with c2, st.container(key="wcard_brief"):
     st.html("<div class='fw-title'>Weekly brief</div><div class='fw-small'>One page to share or print.</div>")
     brief = K.weekly_brief(ws, f, plans, G.HEALTH_TEAM[tier]["title"], list(zip(items, numbers)), data_to)
     st.download_button("Download weekly brief", brief.encode("utf-8"),
-                       f"fluwatch_brief_{ws.slug}_{data_to}.html", "text/html", type="primary", key="dl_brief")
+                       f"epitrend_brief_{ws.slug}_{data_to}.html", "text/html", type="primary", key="dl_brief")
 
 K.footer(ws)

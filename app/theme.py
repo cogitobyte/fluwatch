@@ -31,6 +31,7 @@ HIGH_TRACK = "#FFE1DB"    # ring track
 CORAL = BANDS["High"]["fill"]
 MINT = BANDS["Normal"]["fill"]
 YELLOW = BANDS["Elevated"]["fill"]
+YELLOW_SOFT = "#FFF0C2"   # pale yellow card / forecast zone on Home
 
 R_HERO, R_CARD, R_TILE = 32, 28, 20
 PAD, GAP = 24, 18

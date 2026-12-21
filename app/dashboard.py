@@ -1,4 +1,4 @@
-"""FluWatch: flu outlook and alert desk (Streamlit entry point).
+"""EpiTrend: flu outlook and alert desk (Streamlit entry point).
 
 Launch:  python run.py app      (same as: streamlit run app/dashboard.py)
 
@@ -26,15 +26,15 @@ import state as S     # noqa: E402
 import style as UI    # noqa: E402
 import theme          # noqa: E402
 
-st.set_page_config(page_title="FluWatch", page_icon=str(UI.MARK_PNG), layout="wide")
+st.set_page_config(page_title="EpiTrend", page_icon=str(UI.MARK_PNG), layout="wide")
 
-FOOTER = ("FluWatch demo · built on CDC ILINet aggregate data · population-level planning support only · "
+FOOTER = ("EpiTrend demo · built on CDC ILINet aggregate data · population-level planning support only · "
           "not a diagnostic tool and not a pandemic prediction")
 # ---------------------------------------------------------------------------
 # Navigation: hidden (position="hidden"). The hospital flow has its own step bar (components.step_bar).
 # ---------------------------------------------------------------------------
 MAIN = [
-    st.Page("pages/home.py", title="Home", icon=":material/home:", default=True),     # placeholder home
+    st.Page("pages/home.py", title="Home", icon=":material/home:", default=True),
     st.Page("pages/forecast.py", title="Forecast", icon=":material/partly_cloudy_day:"),
     st.Page("pages/prepare.py", title="Prepare", icon=":material/inventory_2:"),
     st.Page("pages/how_it_works.py", title="How it works", icon=":material/help:"),
@@ -66,12 +66,12 @@ if is_legacy:
     UI.apply()
     st.logo(str(UI.LOGO_SVG), size="large", icon_image=str(UI.MARK_PNG))
     with st.sidebar:
-        st.page_link("pages/forecast.py", label="← Back to FluWatch")
+        st.page_link("pages/forecast.py", label="← Back to EpiTrend")
         st.caption("Legacy views (US states)")
         for p in LEGACY:
             st.page_link(p, label=p.title, icon=p.icon)
     if pred is None or pred.empty:
-        st.error("FluWatch has no forecast data yet. Run `python run.py predict` to create "
+        st.error("EpiTrend has no forecast data yet. Run `python run.py predict` to create "
                  "data/processed/predictions_latest.csv, then reload this page.")
         st.stop()
 
@@ -116,7 +116,7 @@ except Exception as exc:  # noqa: BLE001
              + ("Try another state or re-run `python run.py predict`." if is_legacy else
                 "Try loading the hospital again, or check the uploaded file."))
     traceback.print_exc()                  # full details go to the terminal for the developer
-    print(f"[FluWatch] page error on {page.title}: {exc!r}", file=sys.stderr)
+    print(f"[EpiTrend] page error on {page.title}: {exc!r}", file=sys.stderr)
 finally:                                   # also after st.stop() / a page switch
     reload_guard.drop_stale_modules(Path(__file__).resolve().parents[1])   # note the times of src/ modules just loaded
 

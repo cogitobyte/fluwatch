@@ -1,4 +1,4 @@
-"""FluWatch look and feel: colours, CSS, logo, small HTML helpers and plotly defaults.
+"""EpiTrend look and feel: colours, CSS, logo, small HTML helpers and plotly defaults.
 
 Rule of the design: colour is used ONLY to signal flu level (Low / Medium / High), like a weather
 warning. Everything else is navy, greys and white.
@@ -9,7 +9,7 @@ from pathlib import Path
 import streamlit as st
 
 STATIC = Path(__file__).resolve().parent / "static"
-LOGO_SVG = STATIC / "logo.svg"          # mark + "FluWatch" wordmark (sidebar)
+LOGO_SVG = STATIC / "logo.svg"          # mark + "EpiTrend" wordmark (sidebar)
 MARK_PNG = STATIC / "mark.png"          # mark only (browser tab, collapsed sidebar)
 
 # ---------------------------------------------------------------------------

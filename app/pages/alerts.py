@@ -73,7 +73,7 @@ def desk():
                 # a new text box (with a fresh draft) whenever the states or groups change
                 box_key = "_al_msg_" + hashlib.md5(draft.encode()).hexdigest()[:10]
                 message = st.text_area("Message draft (edit before approving)", draft, height=260, key=box_key)
-                st.html("<div class='fw-muted'>Planning prompts only. No quantities are given because FluWatch has "
+                st.html("<div class='fw-muted'>Planning prompts only. No quantities are given because EpiTrend has "
                         "no hospital, staffing or stock data.</div>")
 
     # ---------------------------------------------------------------------------
@@ -132,7 +132,7 @@ def desk():
                 table = pd.DataFrame(log)[["time", "status", "states", "groups", "tier"]]
                 st.dataframe(table, hide_index=True, width="stretch")
             st.download_button("Download log (CSV)", pd.DataFrame(log).to_csv(index=False).encode("utf-8"),
-                               file_name="fluwatch_alerts_log.csv", mime="text/csv")
+                               file_name="epitrend_alerts_log.csv", mime="text/csv")
 
 
 if st.session_state.view == "Public":

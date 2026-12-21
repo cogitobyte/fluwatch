@@ -43,12 +43,12 @@ brief["svg"] = R.trend_svg(brief["hist"], b1, b2)
 c1, c2, _ = st.columns([1.3, 1.3, 3], vertical_alignment="center")
 try:
     pdf = R.build_pdf(brief)
-    c1.download_button("Download briefing", pdf, file_name=f"fluwatch_briefing_{state.replace(' ', '_')}.pdf",
+    c1.download_button("Download briefing", pdf, file_name=f"epitrend_briefing_{state.replace(' ', '_')}.pdf",
                        mime="application/pdf", type="primary", width="stretch")
 except Exception as exc:  # noqa: BLE001  (PDF is a bonus; HTML always works)
     c1.html(f"<div class='fw-muted'>PDF unavailable ({type(exc).__name__}); use HTML.</div>")
 c2.download_button("Download as HTML", R.build_html(brief, standalone=True).encode("utf-8"),
-                   file_name=f"fluwatch_briefing_{state.replace(' ', '_')}.html", mime="text/html", width="stretch")
+                   file_name=f"epitrend_briefing_{state.replace(' ', '_')}.html", mime="text/html", width="stretch")
 st.html("<div class='fw-muted' style='margin:4px 0 14px'>Preview of the one-page briefing for your service area. "
         "The HTML version opens in any browser and prints to PDF.</div>")
 

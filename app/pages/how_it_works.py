@@ -88,7 +88,7 @@ with st.expander("The test numbers in detail"):
         f"<td>{B[(h, False)]['macro-F1']}</td><td>{B[(h, True)]['jumps into High caught']}</td>"
         f"<td>{B[(h, True)]['false High alarms']}</td></tr>" for h in (1, 2))
     st.html("<table style='width:100%;font-size:14px;border-collapse:collapse'><tr style='text-align:left'>"
-            "<th>Forecast</th><th>FluWatch</th><th>Copy-last-week</th><th>Jumps into High caught</th>"
+            "<th>Forecast</th><th>EpiTrend</th><th>Copy-last-week</th><th>Jumps into High caught</th>"
             f"<th>False High alarms</th></tr>{rows}</table>"
             "<div class='fw-small' style='margin-top:8px'>Full tables: reports/phase1_results.md in the project.</div>")
 

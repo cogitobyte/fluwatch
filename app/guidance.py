@@ -1,4 +1,4 @@
-"""Static readiness text, alert wording and source links for FluWatch.
+"""Static readiness text, alert wording and source links for EpiTrend.
 
 Everything here is a PLANNING PROMPT. We have no hospital, staffing or stock data, so the text
 never gives quantities (no "order 500 kits").
@@ -140,7 +140,7 @@ PREP_SHORT = {
         "Start your surge plan",
         "Send prevention and care messages",
         "Coordinate with nearby facilities",
-        "Check FluWatch again next week",
+        "Check EpiTrend again next week",
     ],
 }
 

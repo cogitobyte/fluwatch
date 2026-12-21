@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 32" width="150" height="32">
   <rect width="32" height="32" rx="7" fill="#12355B"/>
   <polyline points="6,22 12,17 17,19.5 26,9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="42" y="23" font-family="Space Grotesk, Inter, Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#12355B">FluWatch</text>
+  <text x="42" y="23" font-family="Space Grotesk, Inter, Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#12355B">EpiTrend</text>
 </svg>

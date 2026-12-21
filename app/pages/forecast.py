@@ -47,7 +47,7 @@ def spark_card():
 def full_history():
     st.plotly_chart(K.full_chart(feat, f, series), width="stretch", config={"displayModeBar": False})
     if bt is not None:
-        st.markdown(f"**How FluWatch would have done for you.** {bt.headline}")
+        st.markdown(f"**How EpiTrend would have done for you.** {bt.headline}")
         strip = K.backtest_strip(bt)
         if strip is not None:
             st.plotly_chart(strip, width="stretch", config={"displayModeBar": False})

@@ -390,14 +390,14 @@ def backtest_from_series(series, nat, models, demo=False):
     r, n = weeks_right[1]
     c, R = rises[1]
     if n:
-        headline = (f"Over {n} past weeks, FluWatch's next-week forecast was right {r} times ({100 * r / n:.0f}%). "
+        headline = (f"Over {n} past weeks, EpiTrend's next-week forecast was right {r} times ({100 * r / n:.0f}%). "
                     f"It warned 1 week early on {c} of {R} rises into Elevated or High, with {false_alarms[1]} "
                     "false alarms.")
         if n < 26:
             headline += (f" That is fewer than half a season of past weeks, so it says little yet; it becomes "
                          "meaningful as your history grows.")
     else:
-        headline = "Not enough past weeks with lines yet to show how FluWatch would have done."
+        headline = "Not enough past weeks with lines yet to show how EpiTrend would have done."
     note = ("Backtest uses a model that never saw this hospital's source data." if demo else
             "Backtest uses the deployed model. It never saw your hospital, but it was trained on other locations "
             "during the same seasons, so these results may be slightly optimistic.")

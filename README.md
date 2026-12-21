@@ -12,7 +12,7 @@ Every week the project looks at CDC flu data for **55 US states and territories*
 
 Predicting 2 weeks ahead matters because CDC publishes each week's data about a week late.
 
-**Who it's for:** hospital planning teams. The **FluWatch** dashboard turns the forecast into an outlook, alerts and a weekly briefing.
+**Who it's for:** hospital planning teams. The **EpiTrend** app helps a hospital get ready for the next surge: it takes weekly counts of patients with symptoms, forecasts illness activity 2 weeks ahead, and estimates the staff, beds and medicines needed. Today it forecasts **flu-like illness (ILI)**, with a model trained on public US CDC flu surveillance data.
 
 **What makes it different:**
 - 📏 **Bands, not raw numbers.** Each state gets its own "epidemic line" and "High line", built from its own past seasons.
@@ -123,7 +123,7 @@ flu-surveillance-sandbox/
 ├── scripts/screenshots.py  # `python run.py screenshots`: app screenshots -> docs/screens/
 ├── notebooks/
 │   └── epidemic_research.ipynb   # research notebook: the evidence behind every design choice
-├── app/                    # FluWatch Streamlit dashboard
+├── app/                    # EpiTrend Streamlit dashboard
 └── assistant/              # knowledge assistant (next step)
 ```
 
@@ -271,7 +271,7 @@ Raw results: `data/processed/phase1/`.
 
 ## 🏥 Hospital forecast (Phase 2)
 
-A hospital planner enters a **hospital name** (no state or region) and uploads weekly totals. FluWatch checks
+A hospital planner enters a **hospital name** (no state or region) and uploads weekly totals. EpiTrend checks
 the data, builds the hospital's **own** epidemic and High lines, forecasts the next **1–2 weeks** with the
 location-free model, and shows how it **would have done** on the hospital's past seasons.
 Bands are shown as **Normal / Elevated / High**.
@@ -444,9 +444,9 @@ serving weeks after 22 Sept 2026 (see `reports/phase2_notes.md`). To refresh:
 
 ---
 
-## 🖥️ Dashboard: FluWatch
+## 🖥️ Dashboard: EpiTrend
 
-**FluWatch** opens on **Home**, and the hospital flow is one path in four steps (UI v4, below). The original
+**EpiTrend** opens on **Home**, and the hospital flow is one path in four steps (UI v4, below). The original
 state-based pages described at the end of this section are **no longer reachable in the app**; their files are
 kept in the repo (`app/pages/overview.py` and the others).
 
@@ -454,11 +454,13 @@ kept in the repo (`app/pages/overview.py` and the others).
 
 ```
 Home --Get started--> 1 Upload --> 2 Check & learn --> 3 Forecast --> 4 Prepare
-How it works: a separate page (link on Home and in the top bar)
+How it works: a separate page (link in the top bar)
 ```
 
-- **Home** (`app/pages/home.py`, a simple placeholder): title, one line, **Get started**, How it works, and
-  **Continue with *hospital* →** when one is already open in this session.
+- **Home** (`app/pages/home.py`): what the app does, one button (**Get started →**, to Step 1), an example and
+  three facts. The example's chart and prep numbers are computed from Demo General, and the test result is read
+  from `models/flu/model_card.json` (`app/home_example.py`). With a hospital already open, use the step bar on
+  Step 1 to go back to its forecast.
 - **Top bar**: the logo (a link to Home), the open hospital's name, a data status pill ("✓ Data OK" / "N warnings"; hover for the weeks and last
   week), and How it works.
 - **Step bar** `1 Upload · 2 Check & learn · 3 Forecast · 4 Prepare`: the only navigation on the four steps.
@@ -490,7 +492,7 @@ Screenshots at 1440px and 390px are in `docs/screens/`. Regenerate them with `py
 
 Code: `app/theme.py` (colours, fonts, CSS), `app/components.py` (top bar, step bar, cards, hero, ring,
 sparkline, charts, the Add one week form), `app/workspace_state.py` (open hospital + cached engine results),
-`app/data_in.py` (Upload / Check & learn helpers), `app/pages/home.py`, `data_in.py`, `forecast.py`,
+`app/data_in.py` (Upload / Check & learn helpers), `app/home_example.py` (Home's example), `app/pages/home.py`, `data_in.py`, `forecast.py`,
 `prepare.py`, `how_it_works.py`. Fonts (Unbounded, Outfit; OFL) are bundled in `app/static/fonts/` so the app
 looks the same offline. The engine (`src/`) is unchanged by the UI.
 

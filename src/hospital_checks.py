@@ -1,6 +1,6 @@
 """Checking a hospital's upload before anything is forecast.
 
-FluWatch accepts WEEKLY TOTALS only:
+EpiTrend accepts WEEKLY TOTALS only:
     week_start (date) | flu_like_visits (whole number >= 0) | total_visits (whole number > 0)
 
 check_upload() reads the file, applies the rules below and returns the cleaned weekly series plus a
@@ -32,7 +32,7 @@ ALLOWED_ID_COLUMNS = {"hospital_id", "site_id", "facility_id"}
 MIN_RECENT_WEEKS = 5
 MAX_FILL_GAP = 2
 
-TOTALS_ONLY = ("FluWatch only accepts weekly totals for the whole hospital: one row per week with the number "
+TOTALS_ONLY = ("EpiTrend only accepts weekly totals for the whole hospital: one row per week with the number "
                "of flu-like visits and the number of all visits. Please remove patient-level rows and any "
                "personal details, then upload again.")
 

@@ -22,9 +22,9 @@ from pathlib import Path
 
 
 def run_app():
-    """Launch the FluWatch dashboard (Streamlit) in this Python process."""
+    """Launch the EpiTrend dashboard (Streamlit) in this Python process."""
     root = Path(__file__).resolve().parent
-    os.chdir(root)   # so .streamlit/config.toml (the FluWatch theme) is always picked up
+    os.chdir(root)   # so .streamlit/config.toml (the EpiTrend theme) is always picked up
     if sys.platform == "win32":
         # Python 3.10's default Windows event loop can stop accepting connections after a browser
         # drops one abruptly ("WinError 64 ... Accept failed on a socket"). The selector loop doesn't.

@@ -93,10 +93,10 @@ def header(current, ws=None, data_to=None):
     The logo link is a real st.page_link laid over the logo (theme.py .st-key-brand), so the session is kept."""
     left, right = st.columns([1, 2], vertical_alignment="center")
     with left, st.container(key="brand"):
-        st.html(f"<div style='display:flex;align-items:center;gap:12px'>{svg_img(LOGO_SVG, 'FluWatch', 'width:40px;height:40px')}"
+        st.html(f"<div style='display:flex;align-items:center;gap:12px'>{svg_img(LOGO_SVG, 'EpiTrend', 'width:40px;height:40px')}"
                 f"<span class='fw-display' style='font-weight:800;font-size:24px;letter-spacing:-0.04em;"
-                f"color:{T.INK}'>fluwatch</span></div>")
-        st.page_link("pages/home.py", label="FluWatch home")
+                f"color:{T.INK}'>epitrend</span></div>")
+        st.page_link("pages/home.py", label="EpiTrend home")
     with right, st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center", gap="small"):
         pills = []
         if ws is not None:
@@ -320,7 +320,7 @@ def report_card(bt):
                 f"<span style='font-size:14px'>{label}</span>"
                 f"<span class='fw-display' style='font-weight:800;font-size:24px;letter-spacing:-0.03em'>{value}</span></div>")
     return (f"<div class='fw-card fw-rowb' style='background:{T.MINT};border:none;color:{T.INK}'>{head}"
-            f"<div class='fw-small' style='color:{T.BANDS['Normal']['text']}'>If you'd used FluWatch over your past "
+            f"<div class='fw-small' style='color:{T.BANDS['Normal']['text']}'>If you'd used EpiTrend over your past "
             f"{total} weeks</div>"
             + row("Weeks called right", f"{100 * right / total:.0f}%")
             + row("Rises called early", f"{caught}/{rises}" if rises else "none yet")
@@ -339,7 +339,7 @@ def track_record(bt):
     rises_text = f"{caught}/{rises}" if rises else "none yet"
     return (f"Right in {100 * right / total:.0f}% of past weeks", "",
             f"Rises called early {rises_text} · false alarms {bt.false_alarms[1]} · over {total} weeks "
-            f"(if you'd used FluWatch on your past weeks)")
+            f"(if you'd used EpiTrend on your past weeks)")
 
 
 CONF_PILL = {"High": (T.MINT, T.BANDS["Normal"]["text"]), "Reduced": (T.YELLOW, T.INK), "Low": (T.HIGH_TRACK, "#8A2414")}
@@ -528,14 +528,14 @@ def full_chart(feat, f, series):
 
 
 def backtest_strip(bt, weeks=78):
-    """What happened vs what FluWatch said 1 week before, for the last ~1.5 years of past weeks."""
+    """What happened vs what EpiTrend said 1 week before, for the last ~1.5 years of past weeks."""
     tl = bt.timeline.tail(weeks)
     if not len(tl):
         return None
     z = [[RANK[b] for b in tl["band"]], [RANK[b] for b in tl["forecast_1wk_before"]]]
     c = [T.BANDS[b]["fill"] for b in ("Normal", "Elevated", "High")]
     fig = go.Figure(go.Heatmap(
-        z=z, x=pd.to_datetime(tl["week_start_date"]), y=["What happened", "FluWatch, 1 week before"],
+        z=z, x=pd.to_datetime(tl["week_start_date"]), y=["What happened", "EpiTrend, 1 week before"],
         zmin=0, zmax=2, showscale=False, xgap=2, ygap=6,
         colorscale=[[0, c[0]], [0.33, c[0]], [0.34, c[1]], [0.66, c[1]], [0.67, c[2]], [1, c[2]]],
         customdata=[tl["band"], tl["forecast_1wk_before"]], hovertemplate="%{x|%d %b %Y}: %{customdata}<extra></extra>"))
@@ -824,7 +824,7 @@ def weekly_brief(ws, f, plans, tier_title, items, data_to):
     demo_note = f"<p class='pill'>{note}</p>" if note else ""
     check = "".join(f"<li>☐ {esc(t)}{' — ' + esc(n) if n else ''}</li>" for t, n in items)
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<title>FluWatch weekly brief: {esc(ws.name)}</title>
+<title>EpiTrend weekly brief: {esc(ws.name)}</title>
 <style>{_font_face()}
 @page {{ size: A4; margin: 14mm; }}
 body {{ font-family: 'Outfit', system-ui, sans-serif; color: {T.INK}; background: #fff; margin: 0; padding: 28px;
@@ -851,8 +851,8 @@ ul {{ list-style: none; padding: 0; margin: 0; }} li {{ padding: 5px 0; }}
 @media (max-width: 600px) {{ body {{ padding: 16px; font-size: 13px; }} tbody th {{ width: 78px; font-size: 11.5px; }}
   th, td {{ padding: 8px 5px; }} }}
 </style></head><body><div class="wrap">
-<div class="top"><div class="logo">{svg_img(LOGO_SVG, 'FluWatch', 'width:34px;height:34px')}
-<span class="display" style="font-weight:800;font-size:22px">fluwatch</span></div>
+<div class="top"><div class="logo">{svg_img(LOGO_SVG, 'EpiTrend', 'width:34px;height:34px')}
+<span class="display" style="font-weight:800;font-size:22px">epitrend</span></div>
 <div style="text-align:right"><b>{esc(ws.name)}</b><br><span class="muted">Weekly brief · data to {day(data_to)}</span></div></div>
 {demo_note}
 <h2>Outlook</h2>

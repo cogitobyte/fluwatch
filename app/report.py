@@ -9,7 +9,7 @@ from html import escape
 
 import style as UI
 
-FOOTER = ("FluWatch demo · built on CDC ILINet aggregate data · population-level planning support only · "
+FOOTER = ("EpiTrend demo · built on CDC ILINet aggregate data · population-level planning support only · "
           "not a diagnostic tool and not a pandemic prediction")
 
 
@@ -127,7 +127,7 @@ def build_html(b, standalone=False):
 </div>"""
     if not standalone:
         return f"<style>{CSS}</style>{body}"
-    return (f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>FluWatch weekly briefing</title>"
+    return (f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>EpiTrend weekly briefing</title>"
             f"<meta name='viewport' content='width=device-width, initial-scale=1'><style>body{{background:#F6F8FA;"
             f"margin:0;padding:24px}}{CSS}</style></head><body>{body}</body></html>")
 

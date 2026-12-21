@@ -1,6 +1,6 @@
-# Deploying FluWatch on Streamlit Community Cloud
+# Deploying EpiTrend on Streamlit Community Cloud
 
-This gives you a public link (`https://<your-name>.streamlit.app`) to the hospital app.
+This gives you a public link (`https://<your-name>.streamlit.app`) to the hospital surge-planning app.
 
 **On the public link:**
 - Each visitor's hospitals and uploads live only in their own browser session, in memory. Nothing is written
@@ -86,7 +86,7 @@ Click **Save**. (The app also detects Streamlit Cloud by itself. The secret make
 - **"ModuleNotFoundError" or install errors:** check the Python version is 3.10 (**⋮ → Settings →
   General**; changing it redeploys). The pinned versions in `requirements.txt` are tested on 3.10.
 - **"Something went wrong while drawing this page":** the real error is in the log (lines starting with
-  `[FluWatch] page error`).
+  `[EpiTrend] page error`).
 - **Model won't load (`InconsistentVersionWarning`, unpickling errors):** scikit-learn/numpy differ
   from the pinned versions. Don't change `requirements.txt` versions without retraining (`python run.py demo`
   and the Phase 1 pipeline).
