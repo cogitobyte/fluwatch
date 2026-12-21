@@ -23,7 +23,8 @@ Predicting 2 weeks ahead matters because CDC publishes each week's data about a 
 
 ## 🏆 Key Results
 
-> 🗂️ **Legacy state model.** The results in this section are for the original **state model**
+> 🗂️ **Legacy state model**, except the 🏆 **hospital model** row in the 1-week table and the key finding below,
+> which describe the location-free model the app uses. The other results are for the original **state model**
 > (`models/model_h1.joblib`, `model_h2.joblib`), which uses the state one-hot and absolute %ILI levels.
 > It is kept, and the dashboard still uses it until Phase 2. The new **location-free model** is described in
 > [Location-free model](#-location-free-model-phase-1).
@@ -38,7 +39,7 @@ Final locked test on **2023-24 to 2025-26** (3 unseen seasons, about 8,000 state
 | Seasonal naive ("same week last year") | 0.553 | 0.325 | 49 / 137 | 444 |
 | Logistic regression | 0.832 | 0.892 | 87 / 137 | 228 |
 | Random forest | 0.851 | 0.840 | 61 / 137 | 148 |
-| 🏆 **Gradient boosting (deployed)** | **0.856** | **0.869** | **90 / 137** | **146** |
+| 🏆 **Hospital model (gradient boosting, used by the app)** | **0.857** | **0.875** | **86 / 137** | **153** |
 
 **2 weeks ahead**
 
@@ -47,7 +48,7 @@ Final locked test on **2023-24 to 2025-26** (3 unseen seasons, about 8,000 state
 | Persistence | 0.705 | 0.526 | 0 / 232 | 232 |
 | 🏆 **Gradient boosting (deployed)** | **0.796** | **0.765** | **137 / 232** | **216** |
 
-> 💡 **Key finding:** 1 week ahead, the model catches **about two-thirds of the weeks where a state jumps into High**. Copying this week's band can never catch these weeks. Two weeks ahead, it beats persistence by **+0.09 macro-F1**.
+> 💡 **Key finding:** the hospital model caught **86 of 137 surges a week early (about 6 in 10)**. A surge here is a week where a state jumps into High; copying this week's band can never catch these weeks. Two weeks ahead, it beats persistence by **+0.08 macro-F1** (0.785 vs 0.705).
 
 *A **turning point** is a week that is not High now but becomes High next week. Exact numbers can differ slightly between scikit-learn versions.*
 
@@ -251,7 +252,7 @@ rel = this week's %ILI / this location's own epidemic line      (1.0 = exactly a
 
 | Question | Test | Answer (1 week ahead, macro-F1) |
 |---|---|---|
-| Does dropping location cost accuracy? | A: locked test, all states | No: **0.857** vs 0.855 for the state model (2 weeks: 0.785 vs 0.790); same 86/137 jumps into High caught |
+| Does dropping location cost accuracy? | A: locked test, all states | No: **0.857** vs 0.855 for the state model (2 weeks: 0.785 vs 0.790). It caught **86 of 137 surges a week early (about 6 in 10)**, the same as the state model retrained for this test |
 | Does it work on unseen locations? | B: leave-states-out, 5 folds | Yes: **0.855 ± 0.027** vs 0.816 for persistence (2 weeks: 0.769 vs 0.699) |
 | What about a small hospital? | C: simulated hospitals | Accuracy drops with size: 0.815 (3,000 visits/week), 0.769 (1,000), 0.725 (500), still above persistence |
 | How much history is needed? | D: 1/2/3 seasons vs full | **3 usable seasons.** With fewer, the state's lines must be used, and accuracy collapses if the hospital's %ILI level differs from its state's (0.548 at ×1.5) |
